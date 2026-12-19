@@ -14,14 +14,16 @@
 `src/lib/server/library/` — ren Node-kode, testbar uten nettleser:
 
 - [ ] `inject.ts`: `inject(files, projectName)` → skriver til
-      `<bibliotek>/<år>/<prosjekt>/raw/` og `.../bilde/` (år = opplastingsår;
-      kanskje EXIF-dato — avklart i spørsmål 3). Eksisterende filer røres
-      aldri (se AGENTS.md-invarianten).
+      `<bibliotek>/<år>/<prosjekt>/raw/` og `.../bilde/`. År = **EXIF-dato**
+      (DateTimeOriginal,året bildet ble tatt) med opplastingsår som fallback
+      når EXIF mangler. Eksisterende filer røres aldri (se
+      AGENTS.md-invarianten).
 - [ ] `xmp.ts`: skriv .xmp-sidecar per bilde i importen (basismal), og oppdater
       rating (0–5) + tags i sidecar-filer ved utvelgelse.
-- [ ] `preview.ts`: generer webp-previews til `<prosjekt>/.preview/`
-      (RAW og JPEG). RAW-krever avklaring i spørsmål 2 — mest sannsynlig
-      libvips/sharp for JPEG/PNG og embedded-JPEG-uttrekk for RAW.
+- [ ] `preview.ts`: generer webp-previews til `<prosjekt>/.preview/`.
+      JPEG/PNG: sharp (libvips) direkte. **RAF (Fujifilm)**: hent ut den
+      innebygde JPEG-previewen (exiftool `-JpgFromRaw` eller libraw) og
+      konverter til webp.
 - [ ] `scan.ts`: list prosjekter (år/prosjekt) og previews i et prosjekt.
 - [ ] Enhetstester på invarianten: eksisterende filer uendret (innhold + mtime)
       etter import med navnekollisjoner.
@@ -47,8 +49,9 @@
 ## Fase 4 — Docker-deploy
 
 - [ ] Bytt adapter-auto → adapter-node, `ORIGIN`/`PORT` satt i compose.
-- [ ] Dockerfile: multi-stage (bygg → node-slim runtime), helst multi-arch
-      (amd64/arm64) i CI.
+- [ ] Dockerfile: multi-stage (bygg → node-slim runtime), **amd64** (mål:
+      hjemmeserver/NAS). Multilib-avhengigheter: sharp (libvips) og exiftool
+      installeres i runtime-imaget.
 - [ ] docker-compose.yml:
       ```yaml
       services:
@@ -63,16 +66,11 @@
 - [ ] GitHub Actions: ci.yml (check + build på push), release/image-workflow
       ved tag `v*` → ghcr.
 
-## Åpne spørsmål (besvares før fase 1 ferdig)
+## Beslutninger (avklart med Fredrik, des 2026)
 
-1. Hvilken maskin skal appen kjøre på — amd64 eller arm64 (N100-PC,
-   Raspberry Pi, NAS, VPS)? Påvirker Docker-baseimage og multi-arch-bygg.
-2. Hvilke RAW-formater (kamera)? CR3/NEF/ARW/DNG? Bestemmer
-   preview-genereringsstack.
-3. Skal «år» være opplastingsår eller EXIF-dato (f.eks. bilder fra jul tatt
-   opp i januar)?
-4. Hvilket eksternt redigeringsprogram skal konsumere rating/tags
-   (Lightroom Classic leser xmp:Rating og xmp:Subject — da skriver vi dem
-   standardkonformt)?
-5. Skal appen også vise prosjekter som allerede ligger i biblioteket
-   (fra tidligere), eller kun prosjekter den selv har importert?
+1. **Deploy**: hjemmeserver/NAS, **amd64**.
+2. **RAW-format**: **Fujifilm RAF** (preview via innebygd JPEG → webp).
+3. **År**: EXIF-dato (DateTimeOriginal) for RAF/JPEG med EXIF; opplastingsår
+   som fallback.
+4. **XMP**: standardkonform (`xmp:Rating` 0–5 + `dc:subject` for tags) —
+   Lesbart av Lightroom, Capture One, darktable m.fl.
