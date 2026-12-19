@@ -1,0 +1,52 @@
+import { error, json } from '@sveltejs/kit';
+import { libraryRoot } from '#lib/server/library/config';
+import { resolveInsideProject, resolveProjectDir } from '#lib/server/library/project-access';
+import { writeSidecar } from '#lib/server/library/xmp';
+import type { RequestHandler } from './$types';
+
+interface MetaBody {
+	file?: unknown;
+	subfolder?: unknown;
+	rating?: unknown;
+	tags?: unknown;
+}
+
+/** Oppdaterer rating og tags for ett bilde via sidecaren (xmp.ts). */
+export const POST: RequestHandler = async ({ params, request }) => {
+	let projectDir: string;
+	try {
+		projectDir = resolveProjectDir(libraryRoot(), params.ar, params.navn);
+	} catch (e) {
+		error(404, (e as Error).message);
+	}
+
+	const body = (await request.json().catch(() => null)) as MetaBody | null;
+	if (!body) error(400, 'Forventet JSON');
+
+	const { file, subfolder } = body;
+	if (typeof file !== 'string' || typeof subfolder !== 'string') {
+		error(400, 'file og subfolder må være tekst');
+	}
+	const rating = body.rating;
+	if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 0 || rating > 5) {
+		error(400, 'Rating må være et heltall 0-5');
+	}
+	const tags = body.tags;
+	if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string')) {
+		error(400, 'Tags må være en liste av tekster');
+	}
+
+	let imagePath: string;
+	try {
+		imagePath = resolveInsideProject(projectDir, subfolder, file);
+	} catch (e) {
+		error(400, (e as Error).message);
+	}
+
+	try {
+		await writeSidecar(imagePath, { rating, tags: tags as string[] });
+	} catch (e) {
+		error(400, (e as Error).message);
+	}
+	return json({ ok: true, file, subfolder, rating, tags });
+};
