@@ -1,0 +1,156 @@
+import path from 'node:path';
+import { readdir, stat } from 'node:fs/promises';
+import { PREVIEW_DIR } from './preview';
+import { sanitizeProjectName } from './paths';
+import { readSidecar } from './xmp';
+
+const YEAR_RE = /^\d{4}$/;
+
+export interface ProjectStats {
+	name: string;
+	rawCount: number;
+	bildeCount: number;
+	bytes: number;
+	previewCount: number;
+	previewBytes: number;
+	/** Bilder som mangler preview. */
+	missingPreviews: number;
+}
+
+export interface YearStats {
+	year: number;
+	projects: ProjectStats[];
+}
+
+export interface LibraryStats {
+	years: YearStats[];
+	totalRaw: number;
+	totalBilde: number;
+	totalBytes: number;
+	totalPreviews: number;
+	totalPreviewBytes: number;
+	/** Gjennomsnittlig preview-størrelse i bytes (0 hvis ingen previews). */
+	averagePreviewBytes: number;
+	/** Største preview i bytes (0 hvis ingen). */
+	largestPreviewBytes: number;
+	/** Totalt antall bilder som mangler preview. */
+	missingPreviews: number;
+	/** Rating-fordeling på tvers av biblioteket. */
+	ratings: Array<{ rating: number; count: number }>;
+}
+
+/**
+ * Samler read-only statistikk fra biblioteket: filer per år/prosjekt, byte-størrelser,
+ * preview-omfang og rating-fordeling. Skriver aldri noe.
+ */
+export async function libraryStats(root: string): Promise<LibraryStats> {
+	const years: YearStats[] = [];
+	const totals = { raw: 0, bilde: 0, bytes: 0, previews: 0, previewBytes: 0, largest: 0, missing: 0 };
+	const ratingCounts = new Map<number, number>();
+
+	const yearEntries = await readdir(root, { withFileTypes: true }).catch(() => []);
+	const sortedYears = yearEntries
+		.filter((entry) => entry.isDirectory() && YEAR_RE.test(entry.name))
+		.map((entry) => Number(entry.name))
+		.sort((a, b) => b - a);
+
+	for (const year of sortedYears) {
+		const yearDir = path.join(root, String(year));
+		const projectEntries = await readdir(yearDir, { withFileTypes: true }).catch(() => []);
+		const projects: ProjectStats[] = [];
+
+		for (const entry of projectEntries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
+			if (!entry.isDirectory() || entry.name !== sanitizeProjectName(entry.name)) continue;
+			const projectDir = path.join(yearDir, entry.name);
+			const project = await projectStats(projectDir, entry.name, ratingCounts);
+			projects.push(project);
+			totals.raw += project.rawCount;
+			totals.bilde += project.bildeCount;
+			totals.bytes += project.bytes;
+			totals.previews += project.previewCount;
+			totals.previewBytes += project.previewBytes;
+			totals.missing += project.missingPreviews;
+		}
+		years.push({ year, projects });
+	}
+
+	totals.largest = await largestPreviewSize(root, sortedYears);
+
+	return {
+		years,
+		totalRaw: totals.raw,
+		totalBilde: totals.bilde,
+		totalBytes: totals.bytes,
+		totalPreviews: totals.previews,
+		totalPreviewBytes: totals.previewBytes,
+		averagePreviewBytes: totals.previews > 0 ? Math.round(totals.previewBytes / totals.previews) : 0,
+		largestPreviewBytes: totals.largest,
+		missingPreviews: totals.missing,
+		ratings: sortRatings([...ratingCounts.entries()].map(([rating, count]) => ({ rating, count })))
+	};
+}
+
+async function projectStats(
+	projectDir: string,
+	name: string,
+	ratingCounts: Map<number, number>
+): Promise<ProjectStats> {
+	const project: ProjectStats = {
+		name,
+		rawCount: 0,
+		bildeCount: 0,
+		bytes: 0,
+		previewCount: 0,
+		previewBytes: 0,
+		missingPreviews: 0
+	};
+
+	for (const subfolder of ['raw', 'bilde'] as const) {
+		const sourceDir = path.join(projectDir, subfolder);
+		const entries = await readdir(sourceDir, { withFileTypes: true }).catch(() => []);
+		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
+			if (!entry.isFile() || entry.name.endsWith('.xmp')) continue;
+			const filePath = path.join(sourceDir, entry.name);
+			const info = await stat(filePath).catch(() => null);
+			if (subfolder === 'raw') project.rawCount += 1;
+			else project.bildeCount += 1;
+			project.bytes += info?.size ?? 0;
+
+			const meta = await readSidecar(filePath).catch(() => null);
+			if (meta) ratingCounts.set(meta.rating, (ratingCounts.get(meta.rating) ?? 0) + 1);
+
+			const previewFile = path.join(projectDir, PREVIEW_DIR, `${entry.name}.webp`);
+			const previewInfo = await stat(previewFile).catch(() => null);
+			if (previewInfo?.isFile()) {
+				project.previewCount += 1;
+				project.previewBytes += previewInfo.size;
+			} else {
+				project.missingPreviews += 1;
+			}
+		}
+	}
+	return project;
+}
+
+async function largestPreviewSize(root: string, years: number[]): Promise<number> {
+	let largest = 0;
+	for (const year of years) {
+		const yearDir = path.join(root, String(year));
+		const projects = await readdir(yearDir, { withFileTypes: true }).catch(() => []);
+		for (const project of projects) {
+			if (!project.isDirectory()) continue;
+			const previewDir = path.join(yearDir, project.name, PREVIEW_DIR);
+			const files = await readdir(previewDir, { withFileTypes: true }).catch(() => []);
+			for (const file of files) {
+				if (!file.isFile()) continue;
+				const info = await stat(path.join(previewDir, file.name)).catch(() => null);
+				if (info && info.size > largest) largest = info.size;
+			}
+		}
+	}
+	return largest;
+}
+
+function sortRatings(ratings: Array<{ rating: number; count: number }>) {
+	return ratings.sort((a, b) => a.rating - b.rating);
+}

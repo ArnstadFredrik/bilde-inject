@@ -92,10 +92,19 @@ describe('xmp-sidecar', () => {
 		);
 	});
 
-	it('avviser rating utenfor 0-5', () => {
-		expect(() => sidecarTemplate({ rating: 6, tags: [] }, new Date())).toThrow(/0-5/);
-		expect(() => sidecarTemplate({ rating: -1, tags: [] }, new Date())).toThrow(/0-5/);
-		expect(() => sidecarTemplate({ rating: 2.5, tags: [] }, new Date())).toThrow(/0-5/);
+	it('avviser rating utenfor −1–5', () => {
+		expect(() => sidecarTemplate({ rating: 6, tags: [] }, new Date())).toThrow(/avvis/);
+		expect(() => sidecarTemplate({ rating: -2, tags: [] }, new Date())).toThrow(/avvis/);
+		expect(() => sidecarTemplate({ rating: 2.5, tags: [] }, new Date())).toThrow(/avvis/);
+	});
+
+	it('avvis-flagget (-1) roundtrips og leses tilbake', async () => {
+		const image = await makeImage('avvist.jpg');
+		await writeSidecar(image, { rating: -1, tags: [] });
+		expect(await readSidecar(image)).toEqual({ rating: -1, tags: [] });
+		// Fjern avvis ved å sette rating igjen
+		await writeSidecar(image, { rating: 3, tags: [] });
+		expect(await readSidecar(image)).toEqual({ rating: 3, tags: [] });
 	});
 
 	it('readSidecar gir null når sidecar mangler', async () => {

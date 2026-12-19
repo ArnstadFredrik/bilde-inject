@@ -5,8 +5,10 @@ import { exiftool } from './exiftool';
 import { classify } from './paths';
 
 export const PREVIEW_DIR = '.preview';
-const MAX_EDGE = 1600;
-const WEBP_QUALITY = 82;
+/** Største kant i webp-previews; bildet skaleres ned til å passe inne i denne. */
+export const PREVIEW_MAX_EDGE = 1600;
+/** Webp-kvalitet (0-100) for previews. */
+export const PREVIEW_QUALITY = 82;
 
 export interface PreviewOutcome {
 	image: string;
@@ -31,8 +33,7 @@ export interface PreviewResult {
  * Eksisterende previews røres aldri — ettered av .preview-filnavn = kildefilnavn.
  */
 export async function generatePreviews(projectDir: string): Promise<PreviewResult> {
-	const previewDir = path.join(projectDir, PREVIEW_DIR);
-	await mkdir(previewDir, { recursive: true });
+	await mkdir(path.join(projectDir, PREVIEW_DIR), { recursive: true });
 
 	const generated: PreviewOutcome[] = [];
 	const skipped: PreviewSkipped[] = [];
@@ -42,41 +43,58 @@ export async function generatePreviews(projectDir: string): Promise<PreviewResul
 		const entries = await readdir(sourceDir).catch(() => [] as string[]);
 		for (const entry of entries.sort()) {
 			if (entry.endsWith('.xmp')) continue;
-			const source = path.join(sourceDir, entry);
-			const previewName = `${entry}.webp`;
-			const target = path.join(previewDir, previewName);
-
-			let webp: Buffer;
-			try {
-				const pixels = await decodePixels(source, entry);
-				if (!pixels) {
-					skipped.push({ image: entry, subfolder, reason: 'fant ingen innebygd JPEG å lage preview av' });
-					continue;
-				}
-				webp = await sharp(pixels)
-					.rotate()
-					.resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })
-					.webp({ quality: WEBP_QUALITY })
-					.toBuffer();
-			} catch (error) {
-				skipped.push({ image: entry, subfolder, reason: (error as Error).message });
-				continue;
+			const outcome = await generatePreview(projectDir, subfolder, entry);
+			if (outcome.reason) {
+				skipped.push({ image: entry, subfolder, reason: outcome.reason });
+			} else {
+				generated.push(outcome);
 			}
-
-			const handle = await open(target, 'wx').catch((error) => {
-				if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null;
-				throw error;
-			});
-			if (!handle) {
-				generated.push({ image: entry, subfolder, preview: previewName, created: false });
-				continue;
-			}
-			await handle.writeFile(webp);
-			await handle.close();
-			generated.push({ image: entry, subfolder, preview: previewName, created: true });
 		}
 	}
 	return { generated, skipped };
+}
+
+/**
+ * Genererer webp-preview for én fil i et prosjekt. Returnerer outcome med
+ * created=false hvis previewen allerede finnes, og skipped som { created: false, reason }
+ * hvis det ikke lot seg gjøre. Skriver aldri over en eksisterende preview (wx).
+ */
+export async function generatePreview(
+	projectDir: string,
+	subfolder: 'raw' | 'bilde',
+	entry: string
+): Promise<PreviewOutcome & { reason?: string }> {
+	const previewDir = path.join(projectDir, PREVIEW_DIR);
+	await mkdir(previewDir, { recursive: true });
+	const source = path.join(projectDir, subfolder, entry);
+	const previewName = `${entry}.webp`;
+	const target = path.join(previewDir, previewName);
+
+	let webp: Buffer;
+	try {
+		const pixels = await decodePixels(source, entry);
+		if (!pixels) {
+			return { image: entry, subfolder, preview: previewName, created: false, reason: 'fant ingen innebygd JPEG å lage preview av' };
+		}
+		webp = await sharp(pixels)
+			.rotate()
+			.resize({ width: PREVIEW_MAX_EDGE, height: PREVIEW_MAX_EDGE, fit: 'inside', withoutEnlargement: true })
+			.webp({ quality: PREVIEW_QUALITY })
+			.toBuffer();
+	} catch (error) {
+		return { image: entry, subfolder, preview: previewName, created: false, reason: (error as Error).message };
+	}
+
+	const handle = await open(target, 'wx').catch((error) => {
+		if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null;
+		throw error;
+	});
+	if (!handle) {
+		return { image: entry, subfolder, preview: previewName, created: false };
+	}
+	await handle.writeFile(webp);
+	await handle.close();
+	return { image: entry, subfolder, preview: previewName, created: true };
 }
 
 async function decodePixels(source: string, name: string): Promise<Buffer | null> {

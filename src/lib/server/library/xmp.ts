@@ -60,8 +60,8 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
 }
 
 function clampRating(rating: number): number {
-	if (!Number.isInteger(rating) || rating < 0 || rating > 5) {
-		throw new Error(`Rating må være et heltall 0-5, fikk ${rating}`);
+	if (!Number.isInteger(rating) || rating < -1 || rating > 5) {
+		throw new Error(`Rating må være −1 (avvis) eller et heltall 0–5, fikk ${rating}`);
 	}
 	return rating;
 }
@@ -101,10 +101,13 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 	const rating = clampRating(meta.rating);
 	let result = xmp;
 
-	if (/xmp:Rating="[0-9]"/.test(result)) {
-		result = result.replace(/xmp:Rating="[0-9]"/, `xmp:Rating="${rating}"`);
-	} else if (/<xmp:Rating\b[^>]*>\s*[0-9]\s*<\/xmp:Rating>/.test(result)) {
-		result = result.replace(/<xmp:Rating\b[^>]*>\s*[0-9]\s*<\/xmp:Rating>/, `<xmp:Rating>${rating}</xmp:Rating>`);
+	if (/xmp:Rating="-?[0-9]"/.test(result)) {
+		result = result.replace(/xmp:Rating="-?[0-9]"/, `xmp:Rating="${rating}"`);
+	} else if (/<xmp:Rating\b[^>]*>\s*-?[0-9]\s*<\/xmp:Rating>/.test(result)) {
+		result = result.replace(
+			/<xmp:Rating\b[^>]*>\s*-?[0-9]\s*<\/xmp:Rating>/,
+			`<xmp:Rating>${rating}</xmp:Rating>`
+		);
 	} else if (/<rdf:Description\b[^>]*>/.test(result)) {
 		result = result.replace(/<rdf:Description\b([^>]*?)\/?>/, `<rdf:Description$1 xmp:Rating="${rating}">`);
 	} else {
@@ -128,8 +131,8 @@ export async function readSidecar(imagePath: string): Promise<ImageMeta | null> 
 	if (content === null) return null;
 
 	let rating = 0;
-	const attrMatch = content.match(/xmp:Rating="([0-9])"/);
-	const elementMatch = content.match(/<xmp:Rating\b[^>]*>\s*([0-9])\s*<\/xmp:Rating>/);
+	const attrMatch = content.match(/xmp:Rating="(-?[0-9])"/);
+	const elementMatch = content.match(/<xmp:Rating\b[^>]*>\s*(-?[0-9])\s*<\/xmp:Rating>/);
 	if (attrMatch) rating = Number(attrMatch[1]);
 	else if (elementMatch) rating = Number(elementMatch[1]);
 

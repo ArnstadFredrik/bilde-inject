@@ -4,11 +4,16 @@ services:
     image: ghcr.io/arnstadfredrik/bilde-inject:latest
     build: .
     ports:
-      - "3000:3000"
+      # 3000 er opptatt lokalt (gjl-localprod-test) — appen eksponeres på 3001
+      - "3001:3000"
     environment:
       # ORIGIN må matche URL-en appen besøkes på (HTTPS/host) for korrekt forms.
-      - ORIGIN=http://localhost:3000
+      # 3000 er opptatt lokalt, appen eksponeres på 3001 (se ports).
+      - ORIGIN=http://localhost:3001
       - PORT=3000
+      # adapter-node begrenser request-body til 512K som default — RAW-filer er
+      # 10-40 MB hver, så limen heves (1G = ca. 25-30 RAF-filer per import).
+      - BODY_SIZE_LIMIT=1G
       - LIBRARY_ROOT=/library
     volumes:
       # Bind-mount av bildebiblioteket. Appen skriver KUN nye filer/mapper

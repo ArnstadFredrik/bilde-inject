@@ -28,8 +28,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		error(400, 'file og subfolder må være tekst');
 	}
 	const rating = body.rating;
-	if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 0 || rating > 5) {
-		error(400, 'Rating må være et heltall 0-5');
+	if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < -1 || rating > 5) {
+		error(400, 'Rating må være −1 (avvis) eller et heltall 0–5');
 	}
 	const tags = body.tags;
 	if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string')) {

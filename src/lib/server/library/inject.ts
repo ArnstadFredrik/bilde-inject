@@ -27,7 +27,14 @@ export interface StoredFile {
 export interface InjectOptions {
 	root: string;
 	now?: () => Date;
+	/** Kalles per fil underveis (staging/EXIF, lagret, hoppet over) for live fremdrift. */
+	onEvent?: (event: InjectEvent) => void;
 }
+
+export type InjectEvent =
+	| { type: 'leser'; fil: string; kind: 'raw' | 'bilde' }
+	| { type: 'lagret'; fil: string; lagretSom: string; mappe: 'raw' | 'bilde' }
+	| { type: 'hoppet-over'; fil: string; aarsak: string };
 
 export interface InjectResult {
 	year: number;
@@ -55,11 +62,13 @@ export async function inject(
 	if (!name) throw new Error('Prosjektnavn mangler');
 
 	const skipped: InjectResult['skipped'] = [];
+	const onEvent = opts.onEvent;
 	const classified = files.map((file) => ({ file, kind: classify(file.name) }));
 	const accepted = classified.filter(
 		(entry): entry is { file: IncomingFile; kind: 'raw' | 'image' } => {
 			if (entry.kind === 'other') {
 				skipped.push({ name: entry.file.name, reason: 'ikke et støttet bildeformat' });
+				onEvent?.({ type: 'hoppet-over', fil: entry.file.name, aarsak: 'ikke et støttet bildeformat' });
 				return false;
 			}
 			return true;
@@ -71,6 +80,7 @@ export async function inject(
 	try {
 		const staged: Array<{ original: string; path: string; kind: 'raw' | 'image'; date: Date | null }> = [];
 		for (const [index, { file, kind }] of accepted.entries()) {
+			onEvent?.({ type: 'leser', fil: file.name, kind: kind === 'raw' ? 'raw' : 'bilde' });
 			const stagedPath = path.join(staging, `${index}-${sanitizeFilename(file.name) || 'bilde'}`);
 			if ('path' in file) {
 				await copyFile(file.path, stagedPath, fsConstants.COPYFILE_EXCL);
@@ -97,6 +107,7 @@ export async function inject(
 			const subfolder = file.kind === 'raw' ? 'raw' : 'bilde';
 			const target = await copyUnique(file.path, path.join(projectDir, subfolder), file.original);
 			stored.push({ original: file.original, stored: target, subfolder });
+			onEvent?.({ type: 'lagret', fil: file.original, lagretSom: target, mappe: subfolder });
 		}
 		return { year, yearSource, projectName: name, projectDir, stored, skipped };
 	} finally {
