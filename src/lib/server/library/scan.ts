@@ -46,11 +46,19 @@ export async function listProjects(root: string, year: number): Promise<ProjectS
 	return projects;
 }
 
+/**
+ * Sidecar-lignende filer som aldri er bilder: XMP-sidecars og RapidRAWs
+ * ikke-destruktive redigeringsdata (.rrdata).
+ */
+export function erSidecarFil(navn: string): boolean {
+	return navn.endsWith('.xmp') || navn.endsWith('.rrdata');
+}
+
 async function countImages(projectDir: string): Promise<number> {
 	let count = 0;
 	for (const subfolder of ['raw', 'bilde'] as const) {
 		const entries = await readdir(path.join(projectDir, subfolder), { withFileTypes: true }).catch(() => []);
-		count += entries.filter((entry) => entry.isFile() && !entry.name.endsWith('.xmp')).length;
+		count += entries.filter((entry) => entry.isFile() && !erSidecarFil(entry.name)).length;
 	}
 	return count;
 }
@@ -68,7 +76,7 @@ export async function scanProject(root: string, year: number, name: string): Pro
 		const sourceDir = path.join(projectDir, subfolder);
 		const entries = await readdir(sourceDir, { withFileTypes: true }).catch(() => []);
 		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-			if (!entry.isFile() || entry.name.endsWith('.xmp')) continue;
+			if (!entry.isFile() || erSidecarFil(entry.name)) continue;
 			const file = entry.name;
 			const previewName = `${file}.webp`;
 			const previewExists = await stat(path.join(projectDir, PREVIEW_DIR, previewName))

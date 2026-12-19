@@ -47,8 +47,10 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
   <rdf:Description rdf:about=""
     xmlns:xmp="http://ns.adobe.com/xap/1.0/"
     xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
    xmp:Rating="${rating}"
-   xmp:MetadataDate="${now.toISOString()}">
+   xmp:MetadataDate="${now.toISOString()}"
+   xmpDM:pick="${pickForRating(rating)}">
    <dc:subject>
     ${bagXml(meta.tags)}
    </dc:subject>
@@ -57,6 +59,17 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
 </x:xmpmeta>
 <?xpacket end="w"?>
 `;
+}
+
+/**
+ * xmpDM:pick er Adobes Dynamic Media-plukkflagg (samme konvensjon som
+ * RapidRAW og digiKam leser): 1 = plukket, −1 = avvist, 0 = ikke plukket.
+ * Vår modell: rating 5 («behold») → plukket, rating −1 («avvis») → avvist.
+ */
+function pickForRating(rating: number): number {
+	if (rating === 5) return 1;
+	if (rating === -1) return -1;
+	return 0;
 }
 
 function clampRating(rating: number): number {
@@ -114,6 +127,16 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 		throw new Error(`Kan ikke sette rating i sidecar for ${source}: ukjent XMP-struktur`);
 	}
 
+	// Hold xmpDM:pick i sync med ratingen (Adobe Dynamic Media-konvensjon,
+	// lest av bl.a. RapidRAW og digiKam). Eksisterende attributt erstattes,
+	// manglende settes inn etter xmp:Rating.
+	const pick = pickForRating(rating);
+	if (/xmpDM:pick="-?[0-9]"/.test(result)) {
+		result = result.replace(/xmpDM:pick="-?[0-9]"/, `xmpDM:pick="${pick}"`);
+	} else if (/xmp:Rating="-?[0-9]"/.test(result)) {
+		result = result.replace(/xmp:Rating="-?[0-9]"/, `xmp:Rating="${rating}" xmpDM:pick="${pick}"`);
+	}
+
 	const subject = `<dc:subject>\n    ${bagXml(meta.tags)}\n   </dc:subject>`;
 	if (/<dc:subject>[\s\S]*?<\/dc:subject>/.test(result)) {
 		result = result.replace(/<dc:subject>[\s\S]*?<\/dc:subject>/, subject);
@@ -135,6 +158,16 @@ export async function readSidecar(imagePath: string): Promise<ImageMeta | null> 
 	const elementMatch = content.match(/<xmp:Rating\b[^>]*>\s*(-?[0-9])\s*<\/xmp:Rating>/);
 	if (attrMatch) rating = Number(attrMatch[1]);
 	else if (elementMatch) rating = Number(elementMatch[1]);
+
+	// xmpDM:pick (Adobe Dynamic Media / RapidRAW / digiKam-konvensjon):
+	// 1 = plukket, −1 = avvist. Gjelder bare når stjernene er nøytrale (0),
+	// slik at eksplisitt rating fra oss vinner over flagget.
+	const pickMatch = content.match(/xmpDM:pick="(-?[0-9])"/);
+	if (pickMatch && rating === 0) {
+		const pick = Number(pickMatch[1]);
+		if (pick === 1) rating = 5;
+		else if (pick === -1) rating = -1;
+	}
 
 	const tags: string[] = [];
 	const subject = content.match(/<dc:subject>([\s\S]*?)<\/dc:subject>/);

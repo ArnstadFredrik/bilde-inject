@@ -31,6 +31,85 @@ describe('xmp-sidecar', () => {
 		expect(content).toContain('<rdf:Bag/>');
 	});
 
+	it('holder xmpDM:pick i sync med ratingen (Adobe Dynamic Media-konvensjonen)', async () => {
+		const image = await makeImage('pick.jpg');
+		await writeSidecar(image, { rating: 5, tags: [] });
+		let content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toContain('xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"');
+		expect(content).toMatch(/xmp:Rating="5"[^>]*xmpDM:pick="1"/s);
+		await writeSidecar(image, { rating: -1, tags: [] });
+		content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toMatch(/xmp:Rating="-1"/);
+		expect(content).toMatch(/xmpDM:pick="-1"/);
+		await writeSidecar(image, { rating: 3, tags: [] });
+		content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toMatch(/xmp:Rating="3"/);
+		expect(content).toMatch(/xmpDM:pick="0"/);
+	});
+
+	it('leser RapidRAW-flagg: xmpDM:pick=1 → valgt (5), pick=-1 → avvis, men rating vinner', async () => {
+		const rapidraw = (pick: string, rating: string) => `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmp:Rating="${rating}"
+   xmp:MetadataDate="2026-12-19T21:30:49.909Z"
+   xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
+   xmpDM:pick="${pick}">
+   <dc:subject>
+    <rdf:Bag/>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+
+		// Plukket i RapidRAW → vises som valgt i appen
+		const plukket = await makeImage('plukket.jpg');
+		await writeFile(sidecarPath(plukket), rapidraw('1', '0'), 'utf8');
+		expect(await readSidecar(plukket)).toMatchObject({ rating: 5 });
+
+		// Avvist i RapidRAW → vises som avvist i appen
+		const avvist = await makeImage('rapidraw-avvist.jpg');
+		await writeFile(sidecarPath(avvist), rapidraw('-1', '0'), 'utf8');
+		expect(await readSidecar(avvist)).toMatchObject({ rating: -1 });
+
+		// Eksplisitt stjernerating vinner over flagget
+		const medStjerner = await makeImage('stjerner.jpg');
+		await writeFile(sidecarPath(medStjerner), rapidraw('1', '3'), 'utf8');
+		expect(await readSidecar(medStjerner)).toMatchObject({ rating: 3 });
+	});
+
+	it('oppdaterer pick-attributten i en RapidRAW-sidecar uten å ødelegge strukturen', async () => {
+		const image = await makeImage('rapidraw.jpg');
+		const rapidrawXmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmp:Rating="0"
+   xmp:MetadataDate="2026-12-19T21:30:49.909Z"
+   xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
+   xmpDM:pick="1">
+   <dc:subject>
+    <rdf:Bag/>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+		await writeFile(sidecarPath(image), rapidrawXmp, 'utf8');
+		await writeSidecar(image, { rating: -1, tags: ['julekort'] });
+		const content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toMatch(/xmp:Rating="-1"/);
+		expect(content).toMatch(/xmpDM:pick="-1"/);
+		expect(content).toContain('xmp:MetadataDate="2026-12-19T21:30:49.909Z"');
+		expect(content).toContain('<rdf:li>julekort</rdf:li>');
+	});
+
 	it('leser rating og tags igjen (roundtrip vår egen mal)', async () => {
 		const image = await makeImage('b.jpg');
 		await writeSidecar(image, { rating: 4, tags: ['familie', 'høsttur'] });

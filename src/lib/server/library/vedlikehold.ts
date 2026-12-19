@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { readdir, stat } from 'node:fs/promises';
+import { erSidecarFil } from './scan';
 import { generatePreview, PREVIEW_DIR } from './preview';
 import { sidecarPath, writeSidecar } from './xmp';
 
@@ -44,7 +45,7 @@ export async function vedlikeholdProsjekt(
 			() => []
 		);
 		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-			if (entry.isFile() && !entry.name.endsWith('.xmp')) {
+			if (entry.isFile() && !erSidecarFil(entry.name)) {
 				bildeFiler.push({ navn: entry.name, mappe });
 			}
 		}
