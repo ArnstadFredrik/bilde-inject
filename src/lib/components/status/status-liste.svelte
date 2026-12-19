@@ -26,6 +26,19 @@
 				{STATUS_TEKST[rad.status]}{rad.detalj ? ` — ${rad.detalj}` : ''}
 			{/if}
 		</span>
+		{#if rad?.status === 'opplaster' && typeof rad.opplastet === 'number'}
+			<span
+				class="opplastingsbar"
+				role="progressbar"
+				aria-valuenow={rad.opplastet}
+				aria-valuemin="0"
+				aria-valuemax="100"
+				aria-label={`Laster opp ${navn}`}
+			>
+				<span class="fyll" style="width: {rad.opplastet}%"></span>
+			</span>
+			<span class="prosent">{rad.opplastet} %</span>
+		{/if}
 	</li>
 {/snippet}
 
@@ -51,6 +64,34 @@
 		align-items: baseline;
 		padding: 0.3rem 0.5rem;
 		border-radius: 0.375rem;
+		flex-wrap: wrap;
+	}
+
+	.liste li[data-status='opplaster'] {
+		align-items: center;
+	}
+
+	.opplastingsbar {
+		flex: 1 1 100%;
+		height: 0.3rem;
+		border-radius: 999px;
+		background: var(--ui-muted);
+		overflow: hidden;
+		display: block;
+	}
+
+	.opplastingsbar .fyll {
+		display: block;
+		height: 100%;
+		background: var(--ui-primary);
+		transition: width 0.2s ease;
+	}
+
+	.prosent {
+		font-size: 0.75rem;
+		opacity: 0.7;
+		margin-inline-start: auto;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.liste li[data-status='feilet'],

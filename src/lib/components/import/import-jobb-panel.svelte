@@ -6,6 +6,18 @@
 
 	const jobb = $derived(hentImportJobb());
 	const vis = $derived(!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil));
+
+	// Totalfremdrift per fase, lik draweren: staging teller stagete filer,
+	// fullføring teller fullt importerte filer.
+	const totalVerdi = $derived.by(() => {
+		if (!jobb) return 0;
+		return jobb.fase === 'stager' ? jobb.stagetAntall : jobb.ferdige;
+	});
+	const totalTekst = $derived.by(() => {
+		if (!jobb) return '';
+		if (jobb.fase === 'stager') return `Staget ${jobb.stagetAntall}/${jobb.filer.length}`;
+		return `Importert ${jobb.ferdige}/${jobb.filer.length}`;
+	});
 </script>
 
 {#if vis && jobb}
@@ -25,13 +37,19 @@
 		</h2>
 		{#if jobb.busy && (jobb.fase === 'stager' || jobb.fase === 'fullforer')}
 			<div data-slot="fremdrift">
-				<Progress value={jobb.ferdige} max={jobb.filer.length}>
-					<ProgressLabel>Importerte filer</ProgressLabel>
+				<Progress value={totalVerdi} max={jobb.filer.length}>
+					<ProgressLabel>{totalTekst}</ProgressLabel>
 					<ProgressValue />
 					<ProgressTrack>
 						<ProgressIndicator />
 					</ProgressTrack>
 				</Progress>
+				{#if jobb.fase === 'fullforer'}
+					<p data-slot="fasetellere">
+						EXIF {jobb.exifAntall}/{jobb.filer.length} · Previews {jobb.previewAntall}/
+						{jobb.filer.length}
+					</p>
+				{/if}
 			</div>
 		{/if}
 		{#if jobb.feil}
@@ -71,6 +89,16 @@
 
 	.panel :global([data-slot='fremdrift']) {
 		margin-block-start: 0.25rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.panel :global([data-slot='fasetellere']) {
+		margin: 0;
+		font-size: 0.8rem;
+		opacity: 0.75;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.panel :global([data-slot='feil']) {

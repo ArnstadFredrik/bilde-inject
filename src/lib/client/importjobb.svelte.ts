@@ -18,6 +18,8 @@ export type AarModus = 'exif' | 'fast';
 export interface FilFremdrift {
 	status: FilStatus;
 	detalj?: string;
+	/** Prosent lastet opp (0-100) mens status er «opplaster». */
+	opplastet?: number;
 }
 
 export interface ImportResultat {
@@ -43,6 +45,11 @@ export interface ImportJobb {
 	aktivFil: string | null;
 	/** Distinkte EXIF-år funnet under staging (sortert). */
 	aarFunnet: number[];
+	/** Fase-tellere for fremdriftsvisning. */
+	stagetAntall: number;
+	exifAntall: number;
+	xmpAntall: number;
+	previewAntall: number;
 	ferdige: number;
 	resultat: ImportResultat | null;
 	feil: string;
@@ -99,11 +106,37 @@ export function startImport(files: File[], prosjektnavn: string): void {
 		aktivIndex: -1,
 		aktivFil: null,
 		aarFunnet: [],
+		stagetAntall: 0,
+		exifAntall: 0,
+		xmpAntall: 0,
+		previewAntall: 0,
 		ferdige: 0,
 		resultat: null,
 		feil: ''
 	};
 	void kjorStaging(files, prosjektnavn, filnavn);
+}
+
+/**
+ * Opplasting med XHR i stedet for fetch: XHR gir ekte opplastingsprosent
+ * (upload.onprogress), noe fetch ikke tilbyr for multipart-bodies.
+ */
+function postMedFremdrift(
+	url: string,
+	body: FormData,
+	paaFremdrift: (prosent: number) => void
+): Promise<{ status: number; bodyTekst: string }> {
+	return new Promise((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open('POST', url);
+		xhr.upload.onprogress = (e) => {
+			if (e.lengthComputable) paaFremdrift(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+		};
+		xhr.onload = () => resolve({ status: xhr.status, bodyTekst: xhr.responseText });
+		xhr.onerror = () => reject(new Error('Nettverksfeil under opplasting'));
+		xhr.onabort = () => reject(new Error('Opplasting avbrutt'));
+		xhr.send(body);
+	});
 }
 
 async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[]): Promise<void> {
@@ -113,35 +146,42 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 		if (!jobb) return;
 		jobb.sender = true;
 		jobb.aktivIndex = index;
-		jobb.fremdrift[file.name] = { status: 'opplaster' };
+		jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: 0 };
 		try {
 			const body = new FormData();
 			body.set('jobb', jobb.id);
 			body.set('navn', file.name);
 			body.append('fil', file);
-			const response = await fetch('/import/stage', { method: 'POST', body });
+			const { status, bodyTekst } = await postMedFremdrift('/import/stage', body, (prosent) => {
+				if (jobb) {
+					jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: prosent };
+				}
+			});
 			jobb.sender = false;
-			if (!response.ok) {
-				const problem = (await response.json().catch(() => null)) as { message?: string } | null;
+			if (status < 200 || status >= 300) {
+				const problem = JSON.parse(bodyTekst || '{}') as { message?: string };
 				throw new Error(
-					problem?.message ??
-						(response.status === 403
+					problem.message ??
+						(status === 403
 							? 'Tjeneren avviste opplastingen (403) — ORIGIN i containeren må matche adressen du åpner appen på.'
-							: `Staging feilet (${response.status})`)
+							: `Staging feilet (${status})`)
 				);
 			}
-			const info = (await response.json()) as { aar: number | null };
+			const info = JSON.parse(bodyTekst) as { aar: number | null };
 			stagedOk += 1;
+			if (jobb) jobb.stagetAntall += 1;
 			jobb.fremdrift[file.name] = {
 				status: 'kø',
 				detalj: `staget · ${info.aar ?? 'ukjent år'}`
 			};
-			if (info.aar !== null && !jobb.aarFunnet.includes(info.aar)) {
+			if (info.aar !== null && jobb && !jobb.aarFunnet.includes(info.aar)) {
 				jobb.aarFunnet = [...jobb.aarFunnet, info.aar].sort((a, b) => a - b);
 			}
 		} catch (e) {
-			jobb.sender = false;
-			jobb.fremdrift[file.name] = { status: 'feilet', detalj: (e as Error).message };
+			if (jobb) {
+				jobb.sender = false;
+				jobb.fremdrift[file.name] = { status: 'feilet', detalj: (e as Error).message };
+			}
 		}
 	}
 	if (!jobb) return;
@@ -158,8 +198,12 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 		jobb.sender = false;
 		return;
 	}
+	// Auto-videre ved 0 eller 1 år: fasen må først til venter-aar, siden
+	// startFullforing krever den (ellers henger importen i «stager» for godt).
+	jobb.fase = 'venter-aar';
+	jobb.sender = false;
 	const aar = jobb.aarFunnet[0];
-	void startFullforing({ modus: aar === undefined ? 'exif' : 'fast', aar });
+	startFullforing({ modus: aar === undefined ? 'exif' : 'fast', aar });
 }
 
 /** Fullfører en jobb som venter på år-valg. */
@@ -174,8 +218,11 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 	const oppdater = (fil: string, status: FilStatus, detalj?: string) => {
 		if (!jobb) return;
 		const forrige = jobb.fremdrift[fil];
+		// Sluttstatuser kan komme to ganger (preview + ferdig-hendelsen):
+		// tell bare første gang.
+		const varAlleredeSlutt = forrige && !AKTIV.has(forrige.status) && forrige.status !== 'kø';
 		jobb.fremdrift[fil] = { status, detalj: detalj ?? forrige?.detalj };
-		if (!AKTIV.has(status) && status !== 'kø') jobb.ferdige += 1;
+		if (!varAlleredeSlutt && !AKTIV.has(status) && status !== 'kø') jobb.ferdige += 1;
 	};
 
 	let sisteInvalidering = 0;
@@ -201,16 +248,21 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 			case 'start':
 				break;
 			case 'leser':
-				if (jobb) jobb.aktivFil = event.fil;
+				if (jobb) {
+					jobb.aktivFil = event.fil;
+					jobb.exifAntall += 1;
+				}
 				oppdater(event.fil, 'leser', event.kind === 'raw' ? 'RAW' : 'bilde');
 				break;
 			case 'lagret':
 				oppdater(event.fil, 'lagret', event.mappe);
 				break;
 			case 'xmp':
+				if (jobb) jobb.xmpAntall += 1;
 				oppdater(event.fil, 'xmp');
 				break;
 			case 'preview':
+				if (jobb) jobb.previewAntall += 1;
 				if (event.ok) oppdater(event.fil, 'ferdig');
 				else oppdater(event.fil, 'ferdig', `uten preview: ${event.aarsak}`);
 				break;

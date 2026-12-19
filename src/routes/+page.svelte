@@ -95,6 +95,19 @@
 								{STATUS_TEKST[radFor(file.name)!.status]}
 							</span>
 						{/if}
+						{#if radFor(file.name)?.status === 'opplaster' && typeof radFor(file.name)!.opplastet === 'number'}
+							<span
+								class="opplastingsbar"
+								role="progressbar"
+								aria-valuenow={radFor(file.name)!.opplastet}
+								aria-valuemin="0"
+								aria-valuemax="100"
+								aria-label={`Laster opp ${file.name}`}
+							>
+								<span class="fyll" style="width: {radFor(file.name)!.opplastet}%"></span>
+							</span>
+							<span class="prosent">{radFor(file.name)!.opplastet} %</span>
+						{/if}
 						<FileInputItemRemove>
 							<XIcon aria-hidden="true" />
 						</FileInputItemRemove>
@@ -127,5 +140,28 @@
 
 	.handlinger {
 		flex: none;
+	}
+
+	.opplastingsbar {
+		flex: 1 1 100%;
+		height: 0.3rem;
+		border-radius: 999px;
+		background: var(--ui-muted);
+		overflow: hidden;
+		display: block;
+	}
+
+	.opplastingsbar .fyll {
+		display: block;
+		height: 100%;
+		background: var(--ui-primary);
+		transition: width 0.2s ease;
+	}
+
+	.prosent {
+		font-size: 0.75rem;
+		opacity: 0.7;
+		margin-inline-start: auto;
+		font-variant-numeric: tabular-nums;
 	}
 </style>

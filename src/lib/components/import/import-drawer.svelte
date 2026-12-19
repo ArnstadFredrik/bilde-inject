@@ -12,24 +12,35 @@
 		!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil) && page.url.pathname !== '/'
 	);
 	let minimer = $state(false);
+
+	// Totalfremdrift per fase: staging teller stagete filer, fullføring teller
+	// fullt importerte (kopi + XMP + preview) filer.
+	const totalVerdi = $derived.by(() => {
+		if (!jobb) return 0;
+		return jobb.fase === 'stager' ? jobb.stagetAntall : jobb.ferdige;
+	});
+	const totalTekst = $derived.by(() => {
+		if (!jobb) return '';
+		if (jobb.fase === 'stager') return `Staget ${jobb.stagetAntall}/${jobb.filer.length}`;
+		if (jobb.fase === 'venter-aar') return `${jobb.stagetAntall}/${jobb.filer.length} staget`;
+		return `Importert ${jobb.ferdige}/${jobb.filer.length}`;
+	});
+	const faseDetaljer = $derived.by(() => {
+		if (!jobb) return [] as string[];
+		const detaljer: string[] = [];
+		if (jobb.fase !== 'stager') {
+			detaljer.push(`EXIF ${jobb.exifAntall}/${jobb.filer.length}`);
+			detaljer.push(`Previews ${jobb.previewAntall}/${jobb.filer.length}`);
+		}
+		return detaljer;
+	});
 </script>
 
 {#if vis && jobb}
 	{#snippet innhold()}
-		<div class="fremdrift">
-			{#if jobb.busy}
-				<Progress value={jobb.ferdige} max={jobb.filer.length}>
-					<ProgressLabel>Importerte filer</ProgressLabel>
-					<ProgressValue />
-					<ProgressTrack>
-						<ProgressIndicator />
-					</ProgressTrack>
-				</Progress>
-			{/if}
-			{#if jobb.feil}
-				<p class="feil" role="alert">{jobb.feil}</p>
-			{/if}
-		</div>
+		{#if jobb.feil}
+			<p class="feil" role="alert">{jobb.feil}</p>
+		{/if}
 
 		{#if jobb.fase === 'venter-aar'}
 			<AarValg
@@ -52,46 +63,70 @@
 	{/snippet}
 
 	<aside class="drawer" data-fase={jobb.fase} aria-label="Importstatus">
+		<!-- Hodet ligger utenfor rullefeltet og står fast: total progressbar
+		     og fase-tellere er synlige mens fillisten ruller under. -->
 		<header class="hode">
-			{#if jobb.busy}
-				<LoaderCircleIcon class="spin" aria-hidden="true" />
-			{/if}
-			<span class="tittel">
-				{#if jobb.fase === 'venter-aar'}
-					Velg år-struktur
-				{:else if jobb.busy}
-					Importerer «{jobb.prosjektnavn}»
-					{jobb.sender
-						? `— laster opp fil ${jobb.aktivIndex + 1}/${jobb.filer.length}`
-						: `— ${jobb.ferdige}/${jobb.filer.length}`}
-					{#if jobb.aktivFil && (jobb.fase === 'fullforer' || jobb.fase === 'stager')}
-						<span class="aktiv-fil">· {jobb.aktivFil}</span>
-					{/if}
-				{:else if jobb.feil}
-					Import feilet
-				{:else}
-					Import ferdig
+			<div class="hode-rad">
+				{#if jobb.busy}
+					<LoaderCircleIcon class="spin" aria-hidden="true" />
 				{/if}
-			</span>
-			<div class="knapper">
-				{#if !jobb.busy}
-					<button type="button" aria-label="Lukk importstatus" onclick={avsluttImportJobb}>
-						<XIcon aria-hidden="true" />
-					</button>
-				{/if}
-				<button
-					type="button"
-					aria-label={minimer ? 'Vis importstatus' : 'Minimer importstatus'}
-					onclick={() => (minimer = !minimer)}
-				>
-					{#if minimer}
-						<ChevronUpIcon aria-hidden="true" />
+				<span class="tittel">
+					{#if jobb.fase === 'venter-aar'}
+						Velg år-struktur
+					{:else if jobb.busy && jobb.fase === 'stager'}
+						Stager bilder — {jobb.sender
+							? `laster opp fil ${jobb.aktivIndex + 1}/${jobb.filer.length}`
+							: `${jobb.stagetAntall}/${jobb.filer.length} staget`}
+					{:else if jobb.busy}
+						Importerer «{jobb.prosjektnavn}»
+						{#if jobb.aktivFil}
+							<span class="aktiv-fil">· {jobb.aktivFil}</span>
+						{/if}
+					{:else if jobb.feil}
+						Import feilet
 					{:else}
-						<ChevronDownIcon aria-hidden="true" />
+						Import ferdig
 					{/if}
-				</button>
+				</span>
+				<div class="knapper">
+					{#if !jobb.busy}
+						<button type="button" aria-label="Lukk importstatus" onclick={avsluttImportJobb}>
+							<XIcon aria-hidden="true" />
+						</button>
+					{/if}
+					<button
+						type="button"
+						aria-label={minimer ? 'Vis importstatus' : 'Minimer importstatus'}
+						onclick={() => (minimer = !minimer)}
+					>
+						{#if minimer}
+							<ChevronUpIcon aria-hidden="true" />
+						{:else}
+							<ChevronDownIcon aria-hidden="true" />
+						{/if}
+					</button>
+				</div>
 			</div>
+
+			{#if !minimer && (jobb.busy || jobb.fase === 'ferdig')}
+				<div class="statusfelt">
+					<Progress value={totalVerdi} max={jobb.filer.length}>
+						<ProgressLabel>{totalTekst}</ProgressLabel>
+						<ProgressValue />
+						<ProgressTrack>
+							<ProgressIndicator />
+						</ProgressTrack>
+					</Progress>
+					{#if faseDetaljer.length > 0}
+						<p class="faseliste">{faseDetaljer.join(' · ')}</p>
+					{/if}
+					{#if !jobb.busy && !jobb.feil && jobb.resultat}
+						<p class="ferdigtekst">✓ Alt ferdig — {jobb.resultat.lagretAntall} bilder lagret.</p>
+					{/if}
+				</div>
+			{/if}
 		</header>
+
 		{#if !minimer}
 			<div class="kropp">
 				{@render innhold()}
@@ -106,8 +141,8 @@
 		inset-block-end: 1rem;
 		inset-inline-end: 1rem;
 		z-index: 40;
-		width: min(22rem, calc(100vw - 2rem));
-		max-height: 70vh;
+		width: min(24rem, calc(100vw - 2rem));
+		max-height: 75vh;
 		display: flex;
 		flex-direction: column;
 		background: var(--ui-background);
@@ -118,11 +153,21 @@
 	}
 
 	.hode {
+		position: sticky;
+		inset-block-start: 0;
+		flex: none;
+		padding: 0.5rem 0.75rem;
+		border-block-end: 1px solid var(--ui-border);
+		background: var(--ui-background);
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+
+	.hode-rad {
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
-		padding: 0.5rem 0.75rem;
-		border-block-end: 1px solid var(--ui-border);
 		font-size: 0.85rem;
 		font-weight: 600;
 	}
@@ -143,6 +188,25 @@
 	.tittel :global(.aktiv-fil) {
 		font-weight: 400;
 		opacity: 0.7;
+	}
+
+	.statusfelt {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.faseliste {
+		margin: 0;
+		font-size: 0.75rem;
+		opacity: 0.75;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.ferdigtekst {
+		margin: 0;
+		font-size: 0.8rem;
+		color: light-dark(#15803d, #4ade80);
 	}
 
 	.knapper {
@@ -180,12 +244,6 @@
 
 	.kropp :global([data-slot='status-liste']) {
 		font-size: 0.8rem;
-	}
-
-	.fremdrift {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
 	}
 
 	.feil {
