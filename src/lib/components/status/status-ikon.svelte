@@ -4,7 +4,7 @@
 
 	let { fremdrift, busy }: { fremdrift: FilFremdrift | undefined; busy: boolean } = $props();
 
-	const AKTIV: ReadonlySet<FilStatus> = new Set(['leser', 'lagret', 'xmp', 'preview']);
+	const AKTIV: ReadonlySet<FilStatus> = new Set(['opplaster', 'leser', 'lagret', 'xmp', 'preview']);
 </script>
 
 <span class="ikon" data-status={fremdrift?.status ?? 'kø'} aria-hidden="true">

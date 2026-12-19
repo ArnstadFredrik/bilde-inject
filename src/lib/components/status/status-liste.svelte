@@ -16,6 +16,7 @@
 
 	const STATUS_TEKST: Record<FilStatus, string> = {
 		kø: '',
+		opplaster: 'Laster opp',
 		leser: 'Leser EXIF',
 		lagret: 'Lagret',
 		xmp: 'Skriver XMP',

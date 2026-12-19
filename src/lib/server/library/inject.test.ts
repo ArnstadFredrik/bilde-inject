@@ -119,6 +119,23 @@ describe('inject', () => {
 		expect(stats.mtimeMs).toBe(oldMtime.getTime());
 	});
 
+	it('samme prosjektnavn i to inject-kall lander i samme prosjektmappe', async () => {
+		// Per-fil-opplastingen kjører ett inject-kall per fil — de må samles
+		// i samme år/prosjekt uten å røre hverandres filer.
+		const a = await inject([{ name: 'a.jpg', data: await plainJpeg() }], 'Samme', {
+			root: library,
+			now: () => new Date('2025-01-01T00:00:00Z')
+		});
+		const b = await inject([{ name: 'b.jpg', data: await plainJpeg() }], 'Samme', {
+			root: library,
+			now: () => new Date('2025-01-02T00:00:00Z')
+		});
+		expect(b.projectDir).toBe(a.projectDir);
+		expect(b.stored[0].stored).toBe('b.jpg');
+		await expect(readFile(path.join(a.projectDir, 'bilde', 'a.jpg'))).resolves.toBeTruthy();
+		await expect(readFile(path.join(b.projectDir, 'bilde', 'b.jpg'))).resolves.toBeTruthy();
+	});
+
 	it('avviser farlige prosjektnavn og sti-deler i filnavn', async () => {
 		await expect(inject([{ name: 'a.jpg', data: await plainJpeg() }], '', { root: library })).rejects.toThrow(
 			/Prosjektnavn/

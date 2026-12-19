@@ -46,4 +46,17 @@ describe('StatusListe', () => {
 		expect(screen.getByText('x.jpg')).toBeTruthy();
 		expect(screen.queryByText('Venter')).toBeNull();
 	});
+
+	it('fil som lastes opp viser Laster opp-rad', () => {
+		render(StatusListe, {
+			props: {
+				filer: ['stor.RAF', 'liten.jpg'],
+				fremdrift: { 'stor.RAF': { status: 'opplaster' }, 'liten.jpg': { status: 'kø' } },
+				busy: true
+			}
+		});
+		expect(screen.getByText('Laster opp')).toBeTruthy();
+		const rad = screen.getByText('stor.RAF').closest('li');
+		expect(rad?.getAttribute('data-status')).toBe('opplaster');
+	});
 });

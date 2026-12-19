@@ -17,7 +17,9 @@
 			<LoaderCircleIcon class="spin" aria-hidden="true" />
 			<span data-slot="tekst">
 				Importerer «{jobb.prosjektnavn}» —
-				{jobb.sender ? 'laster opp …' : `${jobb.ferdige}/${jobb.filer.length}`}
+				{jobb.sender
+					? `laster opp fil ${jobb.senderIndex + 1} av ${jobb.filer.length} …`
+					: `${jobb.ferdige}/${jobb.filer.length}`}
 			</span>
 			<a href="/">Detaljer</a>
 		{:else}

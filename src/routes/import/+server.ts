@@ -22,12 +22,9 @@ type StreamEvent =
 	  };
 
 export const POST: RequestHandler = async ({ request }) => {
-	let form: FormData;
-	try {
-		form = await request.formData();
-	} catch {
-		error(400, 'Forventet multipart-skjema');
-	}
+	// Ingen catch her: SvelteKitError (f.eks. 413 ved BODY_SIZE_LIMIT) skal
+	// propagere med riktig status og melding til klienten.
+	const form = await request.formData();
 
 	const projectName = String(form.get('prosjektnavn') ?? '').trim();
 	if (!projectName) error(400, 'Prosjektnavn mangler');
