@@ -1,0 +1,82 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { FolderOpenIcon, SettingsIcon, UploadIcon } from '@lucide/svelte';
+	import {
+		NavigationMenu,
+		NavigationMenuItem,
+		NavigationMenuLink,
+		NavigationMenuList
+	} from '@ui-sdk/svelte/navigation-menu';
+
+	const lenker = [
+		{ href: '/', tekst: 'Importer', ikon: UploadIcon },
+		{ href: '/prosjekter', tekst: 'Prosjekter', ikon: FolderOpenIcon },
+		{ href: '/innstillinger', tekst: 'Innstillinger', ikon: SettingsIcon }
+	];
+
+	function aktiv(href: string): boolean {
+		return href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+	}
+</script>
+
+<div class="meny">
+	<NavigationMenu aria-label="Hovedmeny">
+		<NavigationMenuList>
+			{#each lenker as lenke (lenke.href)}
+				<NavigationMenuItem>
+					<NavigationMenuLink
+						href={lenke.href}
+						class="lenke"
+						aria-current={aktiv(lenke.href) ? 'page' : undefined}
+					>
+						<lenke.ikon class="ikon" aria-hidden="true" />
+						{lenke.tekst}
+					</NavigationMenuLink>
+				</NavigationMenuItem>
+			{/each}
+		</NavigationMenuList>
+	</NavigationMenu>
+</div>
+
+<style>
+	.meny {
+		max-width: 46rem;
+		margin: 0 auto;
+	}
+
+	.meny :global([data-slot='navigation-menu-list']) {
+		gap: 0.375rem;
+	}
+
+	.meny :global(a.lenke) {
+		flex-direction: row;
+		gap: 0.4rem;
+		align-items: center;
+		padding: 0.375rem 0.85rem;
+		border-radius: var(--ui-radius);
+		font-weight: 500;
+		text-decoration: none;
+		color: var(--ui-muted-foreground);
+	}
+
+	.meny :global(a.lenke:hover),
+	.meny :global(a.lenke:is([data-highlighted], :focus-visible)) {
+		color: var(--ui-foreground);
+		background: var(--ui-muted);
+	}
+
+	.meny :global(a.lenke[aria-current='page']) {
+		color: var(--ui-foreground);
+		background: var(--ui-muted);
+		font-weight: 600;
+	}
+
+	.meny :global(a.lenke[aria-current='page'] .ikon) {
+		color: var(--ui-primary);
+	}
+
+	.meny :global(.ikon) {
+		width: 0.9rem;
+		height: 0.9rem;
+	}
+</style>

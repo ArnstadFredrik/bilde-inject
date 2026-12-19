@@ -18,6 +18,14 @@ Installert: `@ui-sdk/svelte` + `@ui-sdk/core`. Stilen importeres én gang i
 `src/routes/+layout.svelte` (`import '@ui-sdk/core/web.css'`). Prosjektet bruker
 ikke Tailwind — ikke legg på `@layer`-triks.
 
+**Alt som bygges skal bygges som komponenter** etter shadcn/ui-sdk-mønsteret
+(`src/lib/components/`, én mappe per komponent, rotdel + deler, `data-slot`
+på elementer, stiler fra state-attributter): hele appen skal ha ett
+helhetlig stiluttrykk, og kodebasen skal være gjenbrukbar. Ikke skriv
+side-spesifikke UI-blokker inline i en rute når det lar seg gjenbruke —
+trekk det ut som komponent som komponerer ui-sdk-deler, med navngitte
+kontroller (aria-label/label-del) og scoped stiler i komponenten.
+
 ## Sikkerhetsinvariant (høyeste prioritet)
 
 Bildebiblioteket mountes inn i containeren og tilhører brukeren. Koden i
