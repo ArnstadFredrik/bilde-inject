@@ -5,10 +5,18 @@ import { tmpdir } from 'node:os';
 import { dateTaken } from './exiftool';
 import { classify, sanitizeFilename, sanitizeProjectName } from './paths';
 
-export interface IncomingFile {
+export interface IncomingFileBuffer {
 	name: string;
 	data: Buffer;
 }
+
+/** Allerede skrevet til disk (f.eks. strømmet fra opplastingen) — kopieres til staging. */
+export interface IncomingFilePath {
+	name: string;
+	path: string;
+}
+
+export type IncomingFile = IncomingFileBuffer | IncomingFilePath;
 
 export interface StoredFile {
 	original: string;
@@ -64,7 +72,11 @@ export async function inject(
 		const staged: Array<{ original: string; path: string; kind: 'raw' | 'image'; date: Date | null }> = [];
 		for (const [index, { file, kind }] of accepted.entries()) {
 			const stagedPath = path.join(staging, `${index}-${sanitizeFilename(file.name) || 'bilde'}`);
-			await writeFile(stagedPath, file.data, { flag: 'wx' });
+			if ('path' in file) {
+				await copyFile(file.path, stagedPath, fsConstants.COPYFILE_EXCL);
+			} else {
+				await writeFile(stagedPath, file.data, { flag: 'wx' });
+			}
 			let date: Date | null = null;
 			try {
 				date = await dateTaken(stagedPath);
