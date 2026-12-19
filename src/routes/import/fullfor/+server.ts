@@ -1,0 +1,137 @@
+import { error, json } from '@sveltejs/kit';
+import path from 'node:path';
+import { libraryRoot } from '#lib/server/library/config';
+import { inject } from '#lib/server/library/inject';
+import { generatePreview } from '#lib/server/library/preview';
+import { hentStagedeFiler, ryddJobb } from '#lib/server/library/staging';
+import { writeSidecar } from '#lib/server/library/xmp';
+import type { RequestHandler } from './$types';
+
+interface FullforBody {
+	jobb?: unknown;
+	prosjektNavn?: unknown;
+	modus?: unknown;
+	aar?: unknown;
+}
+
+type StreamEvent =
+	| { type: 'start'; total: number }
+	| { type: 'leser'; fil: string; kind: 'raw' | 'bilde' }
+	| { type: 'lagret'; fil: string; lagretSom: string; mappe: 'raw' | 'bilde' }
+	| { type: 'xmp'; fil: string }
+	| { type: 'preview'; fil: string; ok: boolean; aarsak?: string }
+	| { type: 'hoppet-over'; fil: string; aarsak: string }
+	| { type: 'ferdig'; fil: string; aar: number; prosjekt: string }
+	| { type: 'feil'; fil?: string; aarsak: string }
+	| {
+			type: 'fullfort';
+			lagretAntall: number;
+			hoppetOver: Array<{ name: string; reason: string }>;
+			previewHoppetOver: Array<{ image: string; reason: string }>;
+	  };
+
+/**
+ * Fase 2 av en import: flytter stagede filer inn i biblioteket, én og én,
+ * med XMP og preview, og streamer fremdriften som NDJSON. År-modus:
+ * «exif» = hvert bilde i sitt EXIF-år, «fast» = alle i angitt år.
+ */
+export const POST: RequestHandler = async ({ request }) => {
+	const body = (await request.json().catch(() => null)) as FullforBody | null;
+	if (!body) error(400, 'Forventet JSON');
+	const jobId = String(body.jobb ?? '');
+	const prosjektNavn = String(body.prosjektNavn ?? '').trim();
+	if (!prosjektNavn) error(400, 'Prosjektnavn mangler');
+	const modus = String(body.modus ?? '');
+	if (modus !== 'exif' && modus !== 'fast') error(400, 'Ugyldig år-modus');
+	const fastAar = modus === 'fast' ? Number(body.aar) : undefined;
+	if (modus === 'fast' && (!Number.isInteger(fastAar) || (fastAar as number) < 1900)) {
+		error(400, 'Ugyldig år');
+	}
+
+	let staged: ReturnType<typeof hentStagedeFiler>;
+	try {
+		staged = hentStagedeFiler(jobId);
+	} catch (e) {
+		error(404, (e as Error).message);
+	}
+	if (staged.length === 0) error(400, 'Staging-jobben har ingen filer');
+
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream<Uint8Array>({
+		async start(controller) {
+			const send = (event: StreamEvent) =>
+				controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+			try {
+				send({ type: 'start', total: staged.length });
+				const hoppetOver: Array<{ name: string; reason: string }> = [];
+				const previewHoppetOver: Array<{ image: string; reason: string }> = [];
+				let lagret = 0;
+
+				for (const fil of staged) {
+					try {
+						const result = await inject([{ name: fil.name, path: fil.path }], prosjektNavn, {
+							root: libraryRoot(),
+							onEvent: (event) => {
+								if (event.type === 'leser') {
+									// inject leser EXIF på nytt — med aarOverride er det en no-op
+									send({ type: 'leser', fil: event.fil, kind: event.kind });
+								} else if (event.type === 'lagret') {
+									send({ type: 'lagret', fil: event.fil, lagretSom: event.lagretSom, mappe: event.mappe });
+								} else if (event.type === 'hoppet-over') {
+									hoppetOver.push({ name: event.fil, reason: event.aarsak });
+									send({ type: 'hoppet-over', fil: event.fil, aarsak: event.aarsak });
+								}
+							},
+							aarOverride: modus === 'fast' ? (fastAar as number) : (fil.aar ?? undefined)
+						});
+						lagret += result.stored.length;
+
+						for (const stored of result.stored) {
+							const imagePath = path.join(result.projectDir, stored.subfolder, stored.stored);
+							try {
+								await writeSidecar(imagePath, { rating: 0, tags: [] });
+								send({ type: 'xmp', fil: stored.original });
+							} catch (e) {
+								send({ type: 'feil', fil: stored.original, aarsak: `xmp: ${(e as Error).message}` });
+							}
+							try {
+								const outcome = await generatePreview(
+									result.projectDir,
+									stored.subfolder,
+									stored.stored
+								);
+								if (outcome.reason) {
+									previewHoppetOver.push({ image: stored.stored, reason: outcome.reason });
+									send({ type: 'preview', fil: stored.original, ok: false, aarsak: outcome.reason });
+								} else {
+									send({ type: 'preview', fil: stored.original, ok: true });
+								}
+							} catch (e) {
+								const aarsak = (e as Error).message;
+								previewHoppetOver.push({ image: stored.stored, reason: aarsak });
+								send({ type: 'preview', fil: stored.original, ok: false, aarsak });
+							}
+						}
+						for (const skipped of result.skipped) hoppetOver.push(skipped);
+						send({ type: 'ferdig', fil: fil.name, aar: result.year, prosjekt: result.projectName });
+					} catch (e) {
+						send({ type: 'feil', fil: fil.name, aarsak: (e as Error).message });
+					}
+				}
+
+				send({ type: 'fullfort', lagretAntall: lagret, hoppetOver, previewHoppetOver });
+			} finally {
+				await ryddJobb(jobId).catch(() => undefined);
+				controller.close();
+			}
+		}
+	});
+
+	return new Response(stream, {
+		headers: {
+			'content-type': 'application/x-ndjson; charset=utf-8',
+			'cache-control': 'no-store',
+			'x-accel-buffering': 'no'
+		}
+	});
+};

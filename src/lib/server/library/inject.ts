@@ -29,6 +29,8 @@ export interface InjectOptions {
 	now?: () => Date;
 	/** Kalles per fil underveis (staging/EXIF, lagret, hoppet over) for live fremdrift. */
 	onEvent?: (event: InjectEvent) => void;
+	/** Tvinger prosjektår (brukes når klienten allerede har lest EXIF ved staging). */
+	aarOverride?: number;
 }
 
 export type InjectEvent =
@@ -88,15 +90,18 @@ export async function inject(
 				await writeFile(stagedPath, file.data, { flag: 'wx' });
 			}
 			let date: Date | null = null;
-			try {
-				date = await dateTaken(stagedPath);
-			} catch {
-				date = null;
+			if (opts.aarOverride === undefined) {
+				try {
+					date = await dateTaken(stagedPath);
+				} catch {
+					date = null;
+				}
 			}
 			staged.push({ original: file.name, path: stagedPath, kind, date });
 		}
 
-		const year = pickYear(staged.map((s) => s.date), opts.now ?? (() => new Date()));
+		const year =
+			opts.aarOverride ?? pickYear(staged.map((s) => s.date), opts.now ?? (() => new Date()));
 		const yearSource: InjectResult['yearSource'] = staged.some((s) => s.date) ? 'exif' : 'fallback';
 		const projectDir = path.join(opts.root, String(year), name);
 		await mkdir(path.join(projectDir, 'raw'), { recursive: true });

@@ -1,19 +1,29 @@
 <script lang="ts">
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
 	import { Button } from '@ui-sdk/svelte/button';
-	import StatusListe from '#lib/components/status/status-liste.svelte';
-	import { avsluttImportJobb, hentImportJobb } from '#lib/client/importjobb.svelte';
+	import AarValg from '#lib/components/import/aar-valg.svelte';
+	import { avsluttImportJobb, avbrytImport, hentImportJobb, startFullforing } from '#lib/client/importjobb.svelte';
 
 	const jobb = $derived(hentImportJobb());
 	const vis = $derived(!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil));
 </script>
 
 {#if vis && jobb}
-	<section class="panel" data-tilstand={jobb.busy ? 'paarar' : jobb.feil ? 'feilet' : 'ferdig'}>
+	<section class="panel" data-fase={jobb.fase}>
 		<h2 data-slot="tittel">
-			{jobb.busy ? 'Import pågår' : jobb.feil ? 'Importen feilet' : 'Importen er ferdig'}
+			{#if jobb.fase === 'venter-aar'}
+				Velg år-struktur
+			{:else if jobb.fase === 'stager'}
+				Stager filer …
+			{:else if jobb.fase === 'fullforer'}
+				Importerer …
+			{:else if jobb.feil}
+				Importen feilet
+			{:else}
+				Importen er ferdig
+			{/if}
 		</h2>
-		{#if jobb.busy}
+		{#if jobb.busy && (jobb.fase === 'stager' || jobb.fase === 'fullforer')}
 			<div data-slot="fremdrift">
 				<Progress value={jobb.ferdige} max={jobb.filer.length}>
 					<ProgressLabel>Importerte filer</ProgressLabel>
@@ -27,7 +37,9 @@
 		{#if jobb.feil}
 			<p data-slot="feil" role="alert">{jobb.feil}</p>
 		{/if}
-		<StatusListe filer={jobb.filer} fremdrift={jobb.fremdrift} busy={jobb.busy} />
+		{#if jobb.fase === 'venter-aar'}
+			<AarValg aar={jobb.aarFunnet} onVelg={(valg) => startFullforing(valg)} onAvbryt={avbrytImport} />
+		{/if}
 		{#if !jobb.busy}
 			<div data-slot="avslutning">
 				{#if jobb.resultat}
@@ -46,7 +58,7 @@
 
 <style>
 	.panel {
-		margin-block-start: 2rem;
+		margin-block-start: 1.5rem;
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
@@ -58,7 +70,7 @@
 	}
 
 	.panel :global([data-slot='fremdrift']) {
-		margin-block-start: 0.5rem;
+		margin-block-start: 0.25rem;
 	}
 
 	.panel :global([data-slot='feil']) {

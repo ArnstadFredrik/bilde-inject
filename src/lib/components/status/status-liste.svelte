@@ -1,6 +1,7 @@
 <script lang="ts">
 	import StatusIkon from './status-ikon.svelte';
-	import type { FilFremdrift, FilStatus } from '#lib/client/importjobb.svelte';
+	import { STATUS_TEKST } from './status-tekst';
+	import type { FilFremdrift } from '#lib/client/importjobb.svelte';
 
 	let {
 		filer,
@@ -14,17 +15,6 @@
 		ariaLabel?: string;
 	} = $props();
 
-	const STATUS_TEKST: Record<FilStatus, string> = {
-		kø: '',
-		opplaster: 'Laster opp',
-		leser: 'Leser EXIF',
-		lagret: 'Lagret',
-		xmp: 'Skriver XMP',
-		preview: 'Lager preview',
-		ferdig: 'Ferdig',
-		feilet: 'Feilet',
-		'hoppet-over': 'Hoppet over'
-	};
 </script>
 
 {#snippet rad(navn: string, rad?: FilFremdrift)}
@@ -39,7 +29,7 @@
 	</li>
 {/snippet}
 
-<ul class="liste" aria-label={ariaLabel}>
+<ul class="liste" data-slot="status-liste" aria-label={ariaLabel}>
 	{#each filer as navn (navn)}
 		{@render rad(navn, fremdrift[navn])}
 	{/each}

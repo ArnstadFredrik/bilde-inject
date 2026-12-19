@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { FileIcon, UploadIcon, XIcon } from '@lucide/svelte';
+	import { UploadIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
 		FileInput,
@@ -14,6 +13,8 @@
 	import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/svelte/field';
 	import { Input } from '@ui-sdk/svelte/input';
 	import ImportJobbPanel from '#lib/components/import/import-jobb-panel.svelte';
+	import StatusIkon from '#lib/components/status/status-ikon.svelte';
+	import { STATUS_TEKST } from '#lib/components/status/status-tekst';
 	import { hentImportJobb, startImport } from '#lib/client/importjobb.svelte';
 
 	const RAW_AND_IMAGES = ['.raf', '.cr3', '.cr2', '.nef', '.arw', '.dng', '.rw2', '.orf', 'image/*'];
@@ -26,13 +27,17 @@
 	const underveis = $derived(!!jobb?.busy);
 	const totalSize = $derived(files.reduce((sum, file) => sum + file.size, 0));
 
-	async function submit(event: SubmitEvent) {
+	function radFor(navn: string) {
+		return jobb?.fremdrift[navn];
+	}
+
+	function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (underveis || files.length === 0 || !projectName.trim()) return;
 		serverError = '';
+		// Blir på siden: fillisten oppdateres med status per bilde underveis,
+		// og draweren følger med på andre sider.
 		startImport(files, projectName.trim());
-		// Opplastingen fortsetter i bakgrunnen; brukeren kan navigere fritt.
-		await goto('/prosjekter');
 	}
 </script>
 
@@ -76,9 +81,20 @@
 			<FileInputList aria-label="Filer som skal importeres">
 				<FileInputItem>
 					{#snippet children({ file })}
-						<FileIcon aria-hidden="true" />
+						<StatusIkon fremdrift={radFor(file.name)} busy={underveis} />
 						<span>{file.name}</span>
-						<span data-slot="hint">{formatFileSize(file.size)}</span>
+						<span data-slot="hint">
+							{#if radFor(file.name)?.detalj}
+								{radFor(file.name)!.detalj}
+							{:else}
+								{formatFileSize(file.size)}
+							{/if}
+						</span>
+						{#if radFor(file.name)}
+							<span class="status" data-status={radFor(file.name)!.status}>
+								{STATUS_TEKST[radFor(file.name)!.status]}
+							</span>
+						{/if}
 						<FileInputItemRemove>
 							<XIcon aria-hidden="true" />
 						</FileInputItemRemove>

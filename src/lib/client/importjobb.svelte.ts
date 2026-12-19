@@ -11,6 +11,10 @@ export type FilStatus =
 	| 'feilet'
 	| 'hoppet-over';
 
+export type JobbFase = 'stager' | 'venter-aar' | 'fullforer' | 'ferdig';
+
+export type AarModus = 'exif' | 'fast';
+
 export interface FilFremdrift {
 	status: FilStatus;
 	detalj?: string;
@@ -25,14 +29,18 @@ export interface ImportResultat {
 }
 
 export interface ImportJobb {
+	id: string;
 	prosjektnavn: string;
 	filer: string[];
 	fremdrift: Record<string, FilFremdrift>;
 	busy: boolean;
+	fase: JobbFase;
 	/** True mens en fil lastes opp til serveren. */
 	sender: boolean;
-	/** Indeks på filen som lastes opp nå. */
-	senderIndex: number;
+	/** Indeks på filen som behandles nå. */
+	aktivIndex: number;
+	/** Distinkte EXIF-år funnet under staging (sortert). */
+	aarFunnet: number[];
 	ferdige: number;
 	resultat: ImportResultat | null;
 	feil: string;
@@ -56,29 +64,104 @@ export function avsluttImportJobb(): void {
 	if (!jobb?.busy) jobb = null;
 }
 
+/** Avbryter en jobb som venter på år-valg; stagede filer ryddes av serveren. */
+export function avbrytImport(): void {
+	if (!jobb || jobb.fase !== 'venter-aar') return;
+	for (const [navn, rad] of Object.entries(jobb.fremdrift)) {
+		if (rad.status === 'kø' || rad.status === 'opplaster') {
+			jobb.fremdrift[navn] = { status: 'feilet', detalj: 'avbrutt' };
+		}
+	}
+	jobb.busy = false;
+	jobb.fase = 'ferdig';
+	jobb.feil = 'Importen ble avbrutt.';
+}
+
 /**
- * Starter en import i bakgrunnen og returnerer umiddelbart. Filene sendes
- * én og én — en hel mappe på 100 GB kan aldri over i én multipart-request
- * (body-limit og minne), og per-fil-opplasting tåler at enkeltfiler feiler.
+ * Starter en import i bakgrunnen og returnerer umiddelbart. Fase 1 stager
+ * filene på serveren (én POST per fil, EXIF-år leses der) — deretter spørres
+ * brukeren om års-strukturen bare hvis bunken spenner over flere år.
  */
 export function startImport(files: File[], prosjektnavn: string): void {
 	if (jobb?.busy) return;
+	const id = crypto.randomUUID();
 	const filnavn = files.map((file) => file.name);
 	jobb = {
+		id,
 		prosjektnavn,
 		filer: filnavn,
 		fremdrift: Object.fromEntries(filnavn.map((navn) => [navn, { status: 'kø' as const }])),
 		busy: true,
+		fase: 'stager',
 		sender: false,
-		senderIndex: -1,
+		aktivIndex: -1,
+		aarFunnet: [],
 		ferdige: 0,
 		resultat: null,
 		feil: ''
 	};
-	void kjorImport(files, prosjektnavn, filnavn);
+	void kjorStaging(files, prosjektnavn, filnavn);
 }
 
-async function kjorImport(files: File[], prosjektnavn: string, filnavn: string[]): Promise<void> {
+async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[]): Promise<void> {
+	if (!jobb) return;
+	let stagedOk = 0;
+	for (const [index, file] of files.entries()) {
+		if (!jobb) return;
+		jobb.sender = true;
+		jobb.aktivIndex = index;
+		jobb.fremdrift[file.name] = { status: 'opplaster' };
+		try {
+			const body = new FormData();
+			body.set('jobb', jobb.id);
+			body.set('navn', file.name);
+			body.append('fil', file);
+			const response = await fetch('/import/stage', { method: 'POST', body });
+			jobb.sender = false;
+			if (!response.ok) {
+				const problem = (await response.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(problem?.message ?? `Staging feilet (${response.status})`);
+			}
+			const info = (await response.json()) as { aar: number | null };
+			stagedOk += 1;
+			jobb.fremdrift[file.name] = {
+				status: 'kø',
+				detalj: `staget · ${info.aar ?? 'ukjent år'}`
+			};
+			if (info.aar !== null && !jobb.aarFunnet.includes(info.aar)) {
+				jobb.aarFunnet = [...jobb.aarFunnet, info.aar].sort((a, b) => a - b);
+			}
+		} catch (e) {
+			jobb.sender = false;
+			jobb.fremdrift[file.name] = { status: 'feilet', detalj: (e as Error).message };
+		}
+	}
+	if (!jobb) return;
+
+	if (stagedOk === 0) {
+		jobb.busy = false;
+		jobb.fase = 'ferdig';
+		jobb.feil = 'Ingen filer kunne stages — se detaljer.';
+		return;
+	}
+	// Flerårs-bunter: brukeren velger struktur før noe lander i biblioteket.
+	if (jobb.aarFunnet.length > 1) {
+		jobb.fase = 'venter-aar';
+		jobb.sender = false;
+		return;
+	}
+	const aar = jobb.aarFunnet[0];
+	void startFullforing({ modus: aar === undefined ? 'exif' : 'fast', aar });
+}
+
+/** Fullfører en jobb som venter på år-valg. */
+export function startFullforing(valg: { modus: AarModus; aar?: number }): void {
+	if (!jobb || jobb.fase !== 'venter-aar') return;
+	jobb.fase = 'fullforer';
+	void kjorFullforing(valg);
+}
+
+async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<void> {
 	if (!jobb) return;
 	const oppdater = (fil: string, status: FilStatus, detalj?: string) => {
 		if (!jobb) return;
@@ -86,6 +169,16 @@ async function kjorImport(files: File[], prosjektnavn: string, filnavn: string[]
 		jobb.fremdrift[fil] = { status, detalj: detalj ?? forrige?.detalj };
 		if (!AKTIV.has(status) && status !== 'kø') jobb.ferdige += 1;
 	};
+
+	let sisteInvalidering = 0;
+	function invaliderJevnt() {
+		if (!jobb) return;
+		const naa = Date.now();
+		if (naa - sisteInvalidering > 3000) {
+			sisteInvalidering = naa;
+			void invalidateAll();
+		}
+	}
 
 	function handleEvent(event: any) {
 		if (!jobb) return;
@@ -112,75 +205,72 @@ async function kjorImport(files: File[], prosjektnavn: string, filnavn: string[]
 				if (event.fil) oppdater(event.fil, 'feilet', event.aarsak);
 				else jobb.feil = event.aarsak;
 				break;
-			case 'ferdig': {
-				// Ett kall = én fil; resultatet akkumuleres over hele jobben.
-				const forrige = jobb.resultat;
-				jobb.resultat = {
-					aar: forrige?.aar ?? event.aar,
-					prosjekt: event.prosjekt,
-					lagretAntall: (forrige?.lagretAntall ?? 0) + event.lagretAntall,
-					hoppetOver: [...(forrige?.hoppetOver ?? []), ...event.hoppetOver],
-					previewHoppetOver: [...(forrige?.previewHoppetOver ?? []), ...event.previewHoppetOver]
-				};
+			case 'ferdig':
+				oppdater(event.fil, 'ferdig');
+				// Prosjektet opprettes så snart første fil er inne — da kan
+				// gjennomgangen starte mens resten importeres.
+				if (!jobb.resultat) {
+					jobb.resultat = {
+						aar: event.aar,
+						prosjekt: event.prosjekt,
+						lagretAntall: 0,
+						hoppetOver: [],
+						previewHoppetOver: []
+					};
+				}
+				invaliderJevnt();
 				break;
-			}
+			case 'fullfort':
+				if (jobb.resultat) {
+					jobb.resultat.lagretAntall = event.lagretAntall;
+					jobb.resultat.hoppetOver = event.hoppetOver;
+					jobb.resultat.previewHoppetOver = event.previewHoppetOver;
+				}
+				break;
 		}
 	}
 
-	let feilede = 0;
-	for (const [index, file] of files.entries()) {
-		if (!jobb) return;
-		jobb.sender = true;
-		jobb.senderIndex = index;
-		oppdater(file.name, 'opplaster');
-		try {
-			const body = new FormData();
-			body.set('prosjektnavn', prosjektnavn);
-			body.append('filer', file);
-			const response = await fetch('/import', { method: 'POST', body });
-			jobb.sender = false;
-
-			if ((response.headers.get('content-type') ?? '').includes('application/json')) {
-				const data = await response.json();
-				throw new Error(data.error ?? data.message ?? 'Importen feilet');
+	try {
+		const response = await fetch('/import/fullfor', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				jobb: jobb.id,
+				prosjektNavn: jobb.prosjektnavn,
+				modus: valg.modus,
+				aar: valg.aar
+			})
+		});
+		if (!response.ok || !response.body) {
+			const problem = (await response.json().catch(() => null)) as { message?: string } | null;
+			throw new Error(problem?.message ?? `Fullføring feilet (${response.status})`);
+		}
+		const reader = response.body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = '';
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			let linjeslutt: number;
+			while ((linjeslutt = buffer.indexOf('\n')) >= 0) {
+				const linje = buffer.slice(0, linjeslutt).trim();
+				buffer = buffer.slice(linjeslutt + 1);
+				if (linje) handleEvent(JSON.parse(linje));
 			}
-			if (!response.ok || !response.body) throw new Error(`Importen feilet (${response.status})`);
-
-			const reader = response.body.getReader();
-			const decoder = new TextDecoder();
-			let buffer = '';
-			for (;;) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				buffer += decoder.decode(value, { stream: true });
-				let linjeslutt: number;
-				while ((linjeslutt = buffer.indexOf('\n')) >= 0) {
-					const linje = buffer.slice(0, linjeslutt).trim();
-					buffer = buffer.slice(linjeslutt + 1);
-					if (linje) handleEvent(JSON.parse(linje));
+		}
+	} catch (e) {
+		if (jobb) jobb.feil = (e as Error).message;
+	} finally {
+		if (jobb) {
+			jobb.busy = false;
+			jobb.fase = 'ferdig';
+			for (const [navn, rad] of Object.entries(jobb.fremdrift)) {
+				if (rad.status === 'kø' || AKTIV.has(rad.status)) {
+					jobb.fremdrift[navn] = { status: 'feilet', detalj: rad.detalj ?? 'avbrutt' };
 				}
 			}
-		} catch (e) {
-			jobb.sender = false;
-			feilede += 1;
-			oppdater(file.name, 'feilet', (e as Error).message);
 		}
+		void invalidateAll();
 	}
-
-	if (!jobb) return;
-	jobb.busy = false;
-	jobb.sender = false;
-	// Filene som aldri fikk sluttstatus (f.eks. ved oppkoblingstap) markeres.
-	for (const navn of filnavn) {
-		const rad = jobb.fremdrift[navn];
-		if (rad && (rad.status === 'kø' || AKTIV.has(rad.status))) {
-			jobb.fremdrift[navn] = { status: 'feilet', detalj: rad.detalj ?? 'avbrutt' };
-			feilede += 1;
-		}
-	}
-	if (feilede > 0) {
-		jobb.feil = `${feilede} av ${filnavn.length} filer feilet — se detaljer.`;
-	}
-	// Én oppdatering av server-data til slutt, ikke per fil.
-	void invalidateAll();
 }
