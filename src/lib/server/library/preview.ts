@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { mkdir, open, readdir, readFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, stat } from 'node:fs/promises';
 import sharp from 'sharp';
 import { exiftool } from './exiftool';
 import { classify } from './paths';
@@ -69,6 +69,15 @@ export async function generatePreview(
 	const source = path.join(projectDir, subfolder, entry);
 	const previewName = `${entry}.webp`;
 	const target = path.join(previewDir, previewName);
+
+	// Tidlig exit: eksisterende preview røres aldri, og da skal heller ikke
+	// kilden dekodes (dyrt på store biblioteker).
+	const finnes = await stat(target)
+		.then((info) => info.isFile())
+		.catch(() => false);
+	if (finnes) {
+		return { image: entry, subfolder, preview: previewName, created: false };
+	}
 
 	let webp: Buffer;
 	try {

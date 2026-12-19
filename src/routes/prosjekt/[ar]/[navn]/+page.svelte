@@ -11,6 +11,7 @@
 	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
 	import AvvisKnapp from '#lib/components/prosjekt/avvis-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
+	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
 	import type { PageProps } from './$types';
 
@@ -32,6 +33,7 @@
 		[...new Set(images.flatMap((image) => image.tags))].sort((a, b) => a.localeCompare(b, 'nb'))
 	);
 	const avvisteCount = $derived(images.filter((image) => image.rating === -1).length);
+	const manglendePreviews = $derived(images.filter((image) => !image.preview).length);
 	const visible = $derived(
 		images.filter((image) => {
 			const passerRating =
@@ -131,6 +133,10 @@
 	<h1>{data.name}</h1>
 	<p class="hint">{data.year} · {images.length} bilder</p>
 </header>
+
+{#if manglendePreviews > 0}
+	<PreviewGenerering ar={String(data.year)} navn={data.name} manglende={manglendePreviews} />
+{/if}
 
 <section class="filter" aria-label="Filtrering">
 	<label class="filter-rating">
