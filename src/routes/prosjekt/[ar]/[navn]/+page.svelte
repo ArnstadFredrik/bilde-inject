@@ -10,6 +10,7 @@
 	} from '@ui-sdk/svelte/dialog';
 	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
 	import AvvisKnapp from '#lib/components/prosjekt/avvis-knapp.svelte';
+	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
@@ -24,20 +25,20 @@
 		images = data.images;
 	});
 
-	// Filtrering: minimums-rating, «må ha alle disse taggene» og visning av avviste.
+	// Filtrering: minimums-rating og «må ha alle disse taggene». Avviste bilder
+	// blir stående i grid-et (med «Avvist»-merke) — de skjules ikke automatisk.
 	let minRating = $state(0);
 	let tagFilter = $state<string[]>([]);
-	let visAvviste = $state(false);
 
 	const allTags = $derived(
 		[...new Set(images.flatMap((image) => image.tags))].sort((a, b) => a.localeCompare(b, 'nb'))
 	);
 	const avvisteCount = $derived(images.filter((image) => image.rating === -1).length);
+	const valgteCount = $derived(images.filter((image) => image.rating === 5).length);
 	const manglendePreviews = $derived(images.filter((image) => !image.preview).length);
 	const visible = $derived(
 		images.filter((image) => {
-			const passerRating =
-				(image.rating >= 0 && image.rating >= minRating) || (visAvviste && image.rating === -1);
+			const passerRating = image.rating === -1 || image.rating >= minRating;
 			return passerRating && tagFilter.every((tag) => image.tags.includes(tag));
 		})
 	);
@@ -114,6 +115,26 @@
 		void persist(image, image.rating === -1 ? 0 : -1, image.tags);
 	}
 
+	// Behold/velg: rating 5. Toggling av — rating 0.
+	function toggleBehold(image: LibraryImage) {
+		void persist(image, image.rating === 5 ? 0 : 5, image.tags);
+	}
+
+	// Utvelgelsesflyt: avvis og behold flytter automatisk videre til neste
+	// bilde i storvisningen (kun når handlingen SETTER tilstanden, ikke ved
+	// angrering). Avviste forblir i grid-et.
+	function avvisOgGaaVidere(image: LibraryImage) {
+		const setter = image.rating !== -1;
+		toggleAvvis(image);
+		if (setter) stepViewer(1);
+	}
+
+	function beholdOgGaaVidere(image: LibraryImage) {
+		const setter = image.rating !== 5;
+		toggleBehold(image);
+		if (setter) stepViewer(1);
+	}
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (!viewerOpen || event.defaultPrevented || isTextField(event.target)) return;
 		if (event.key === 'ArrowRight') stepViewer(1);
@@ -121,7 +142,9 @@
 		else if (/^[0-5]$/.test(event.key) && current) {
 			void persist(current, Number(event.key), current.tags);
 		} else if (event.key === 'x' && current) {
-			toggleAvvis(current);
+			avvisOgGaaVidere(current);
+		} else if (event.key === 'v' && current) {
+			beholdOgGaaVidere(current);
 		} else return;
 		event.preventDefault();
 	}
@@ -150,11 +173,11 @@
 			<option value={5}>5★</option>
 		</select>
 	</label>
-	{#if avvisteCount > 0}
-		<label class="filter-avviste">
-			<input type="checkbox" bind:checked={visAvviste} />
-			Vis avviste ({avvisteCount})
-		</label>
+	{#if avvisteCount > 0 || valgteCount > 0}
+		<span class="tellelinje">
+			{#if valgteCount > 0}<span class="valgt-teller">✓ {valgteCount} valgt</span>{/if}
+			{#if avvisteCount > 0}<span class="avvist-teller">✗ {avvisteCount} avvist</span>{/if}
+		</span>
 	{/if}
 	<div class="filter-tags" role="group" aria-label="Filtrer på tagger">
 		{#each allTags as tag (tag)}
@@ -186,7 +209,7 @@
 {:else}
 	<ul class="galleri">
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
-			<li class="kort">
+			<li class="kort" data-avvist={image.rating === -1}>
 				<button
 					type="button"
 					class="ramme-knapp"
@@ -263,8 +286,12 @@
 							</div>
 
 					<div class="felt">
-						<span class="felt-leder" id="avvis-leder">Avvis</span>
-						<AvvisKnapp avvist={current.rating === -1} onToggle={() => toggleAvvis(current)} />
+						<span class="felt-leder" id="avvis-leder">Avvis / behold</span>
+						<div class="valg-knapper">
+							<AvvisKnapp avvist={current.rating === -1} onToggle={() => avvisOgGaaVidere(current)} />
+							<BeholdKnapp valgt={current.rating === 5} onToggle={() => beholdOgGaaVidere(current)} />
+						</div>
+						<span class="hint">x avviser, v beholder — begge går videre til neste bilde</span>
 					</div>
 
 					<div class="felt">
@@ -325,6 +352,34 @@
 		gap: 0.5rem;
 		align-items: center;
 		white-space: nowrap;
+	}
+
+	.tellelinje {
+		display: flex;
+		gap: 0.75rem;
+		font-size: 0.85rem;
+	}
+
+	.valgt-teller {
+		color: light-dark(#15803d, #4ade80);
+	}
+
+	.avvist-teller {
+		color: light-dark(#b91c1c, #f87171);
+	}
+
+	.kort[data-avvist='true'] {
+		opacity: 0.55;
+	}
+
+	.kort[data-avvist='true'] .ramme {
+		outline: 2px solid light-dark(#b91c1c, #f87171);
+	}
+
+	.valg-knapper {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 
 	.filter-tags {
@@ -529,13 +584,6 @@
 		gap: 0.5rem;
 		align-items: center;
 		margin-block-start: auto;
-	}
-
-	.filter-avviste {
-		display: inline-flex;
-		gap: 0.4rem;
-		align-items: center;
-		font-size: 0.9rem;
 	}
 
 	.avvis-merke {
