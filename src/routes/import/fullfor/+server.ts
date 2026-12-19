@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import path from 'node:path';
 import { libraryRoot } from '#lib/server/library/config';
 import { inject } from '#lib/server/library/inject';
+import { debugLog, feilLog } from '#lib/server/library/log';
 import { generatePreview } from '#lib/server/library/preview';
 import { hentStagedeFiler, ryddJobb } from '#lib/server/library/staging';
 import { writeSidecar } from '#lib/server/library/xmp';
@@ -61,24 +62,44 @@ export const POST: RequestHandler = async ({ request }) => {
 		async start(controller) {
 			const send = (event: StreamEvent) =>
 				controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+			debugLog(`fullfor: starter`, {
+				jobb: jobId,
+				total: staged.length,
+				prosjekt: prosjektNavn,
+				modus,
+				aar: modus === 'fast' ? fastAar : 'exif'
+			});
 			try {
 				send({ type: 'start', total: staged.length });
 				const hoppetOver: Array<{ name: string; reason: string }> = [];
 				const previewHoppetOver: Array<{ image: string; reason: string }> = [];
 				let lagret = 0;
 
-				for (const fil of staged) {
+				for (const [indeks, fil] of staged.entries()) {
+					const filTid = Date.now();
 					try {
 						const result = await inject([{ name: fil.name, path: fil.path }], prosjektNavn, {
 							root: libraryRoot(),
 							onEvent: (event) => {
 								if (event.type === 'leser') {
 									// inject leser EXIF på nytt — med aarOverride er det en no-op
+									debugLog(`fullfor ${indeks + 1}/${staged.length}: leser`, { fil: event.fil });
 									send({ type: 'leser', fil: event.fil, kind: event.kind });
 								} else if (event.type === 'lagret') {
-									send({ type: 'lagret', fil: event.fil, lagretSom: event.lagretSom, mappe: event.mappe });
+									debugLog(`fullfor ${indeks + 1}/${staged.length}: lagret i biblioteket`, {
+										fil: event.fil,
+										mappe: event.mappe,
+										lagretSom: event.lagretSom
+									});
+									send({
+										type: 'lagret',
+										fil: event.fil,
+										lagretSom: event.lagretSom,
+										mappe: event.mappe
+									});
 								} else if (event.type === 'hoppet-over') {
 									hoppetOver.push({ name: event.fil, reason: event.aarsak });
+									debugLog(`fullfor: hoppet over`, { fil: event.fil, aarsak: event.aarsak });
 									send({ type: 'hoppet-over', fil: event.fil, aarsak: event.aarsak });
 								}
 							},
@@ -113,12 +134,19 @@ export const POST: RequestHandler = async ({ request }) => {
 							}
 						}
 						for (const skipped of result.skipped) hoppetOver.push(skipped);
+						debugLog(`fullfor ${indeks + 1}/${staged.length}: ferdig`, {
+							fil: fil.name,
+							aar: result.year,
+							ms: Date.now() - filTid
+						});
 						send({ type: 'ferdig', fil: fil.name, aar: result.year, prosjekt: result.projectName });
 					} catch (e) {
+						feilLog(`fullfor: feilet for ${fil.name}`, e);
 						send({ type: 'feil', fil: fil.name, aarsak: (e as Error).message });
 					}
 				}
 
+				debugLog(`fullfor: fullført`, { lagret, hoppetOver: hoppetOver.length });
 				send({ type: 'fullfort', lagretAntall: lagret, hoppetOver, previewHoppetOver });
 			} finally {
 				await ryddJobb(jobId).catch(() => undefined);

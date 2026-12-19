@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { stageFil } from '#lib/server/library/staging';
+import { debugLog, feilLog } from '#lib/server/library/log';
 import type { RequestHandler } from './$types';
 
 /**
@@ -8,6 +9,7 @@ import type { RequestHandler } from './$types';
  * filene inn i biblioteket.
  */
 export const POST: RequestHandler = async ({ request }) => {
+	const startTid = Date.now();
 	const form = await request.formData();
 	const jobId = String(form.get('jobb') ?? '');
 	if (!jobId) error(400, 'Jobb-id mangler');
@@ -17,11 +19,21 @@ export const POST: RequestHandler = async ({ request }) => {
 	const fil = form.get('fil');
 	if (!(fil instanceof File) || fil.size === 0) error(400, 'Ingen fil i opplastingen');
 
+	debugLog(`stage: mottar fil`, { jobId, navn, byte: fil.size });
+
 	try {
 		const data = Buffer.from(await fil.arrayBuffer());
 		const info = await stageFil(jobId, navn, data);
+		debugLog(`stage: lagret på tmp`, {
+			jobId,
+			navn: info.navn,
+			kind: info.kind,
+			aar: info.aar,
+			ms: Date.now() - startTid
+		});
 		return json({ ok: true, navn: info.navn, kind: info.kind, aar: info.aar });
 	} catch (e) {
+		feilLog(`stage: feilet for ${navn} (jobb ${jobId})`, e);
 		error(400, (e as Error).message);
 	}
 };

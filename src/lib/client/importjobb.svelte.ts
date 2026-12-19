@@ -39,6 +39,8 @@ export interface ImportJobb {
 	sender: boolean;
 	/** Indeks på filen som behandles nå. */
 	aktivIndex: number;
+	/** Filnavn på bildet som behandles akkurat nå (settes av 'leser'-hendelsen). */
+	aktivFil: string | null;
 	/** Distinkte EXIF-år funnet under staging (sortert). */
 	aarFunnet: number[];
 	ferdige: number;
@@ -95,6 +97,7 @@ export function startImport(files: File[], prosjektnavn: string): void {
 		fase: 'stager',
 		sender: false,
 		aktivIndex: -1,
+		aktivFil: null,
 		aarFunnet: [],
 		ferdige: 0,
 		resultat: null,
@@ -191,6 +194,7 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 			case 'start':
 				break;
 			case 'leser':
+				if (jobb) jobb.aktivFil = event.fil;
 				oppdater(event.fil, 'leser', event.kind === 'raw' ? 'RAW' : 'bilde');
 				break;
 			case 'lagret':

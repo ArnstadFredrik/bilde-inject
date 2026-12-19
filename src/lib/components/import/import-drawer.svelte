@@ -64,6 +64,9 @@
 					{jobb.sender
 						? `— laster opp fil ${jobb.aktivIndex + 1}/${jobb.filer.length}`
 						: `— ${jobb.ferdige}/${jobb.filer.length}`}
+					{#if jobb.aktivFil && (jobb.fase === 'fullforer' || jobb.fase === 'stager')}
+						<span class="aktiv-fil">· {jobb.aktivFil}</span>
+					{/if}
 				{:else if jobb.feil}
 					Import feilet
 				{:else}
@@ -135,6 +138,11 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.tittel :global(.aktiv-fil) {
+		font-weight: 400;
+		opacity: 0.7;
 	}
 
 	.knapper {
