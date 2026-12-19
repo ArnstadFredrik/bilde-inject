@@ -120,7 +120,12 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 			jobb.sender = false;
 			if (!response.ok) {
 				const problem = (await response.json().catch(() => null)) as { message?: string } | null;
-				throw new Error(problem?.message ?? `Staging feilet (${response.status})`);
+				throw new Error(
+					problem?.message ??
+						(response.status === 403
+							? 'Tjeneren avviste opplastingen (403) — ORIGIN i containeren må matche adressen du åpner appen på.'
+							: `Staging feilet (${response.status})`)
+				);
 			}
 			const info = (await response.json()) as { aar: number | null };
 			stagedOk += 1;
@@ -243,7 +248,12 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 		});
 		if (!response.ok || !response.body) {
 			const problem = (await response.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(problem?.message ?? `Fullføring feilet (${response.status})`);
+			throw new Error(
+				problem?.message ??
+					(response.status === 403
+						? 'Tjeneren avviste fullføringen (403) — ORIGIN i containeren må matche adressen du åpner appen på.'
+						: `Fullføring feilet (${response.status})`)
+			);
 		}
 		const reader = response.body.getReader();
 		const decoder = new TextDecoder();
