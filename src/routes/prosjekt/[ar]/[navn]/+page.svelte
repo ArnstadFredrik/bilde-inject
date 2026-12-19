@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronLeftIcon, ChevronRightIcon, StarIcon, XIcon } from '@lucide/svelte';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, StarIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
 		Dialog,
@@ -8,8 +8,9 @@
 		DialogContent,
 		DialogTitle
 	} from '@ui-sdk/svelte/dialog';
-	import { Input } from '@ui-sdk/svelte/input';
 	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
+	import AvvisKnapp from '#lib/components/prosjekt/avvis-knapp.svelte';
+	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
 	import type { PageProps } from './$types';
 
@@ -22,17 +23,21 @@
 		images = data.images;
 	});
 
-	// Filtrering: minimums-rating og «må ha alle disse taggene».
+	// Filtrering: minimums-rating, «må ha alle disse taggene» og visning av avviste.
 	let minRating = $state(0);
 	let tagFilter = $state<string[]>([]);
+	let visAvviste = $state(false);
 
 	const allTags = $derived(
 		[...new Set(images.flatMap((image) => image.tags))].sort((a, b) => a.localeCompare(b, 'nb'))
 	);
+	const avvisteCount = $derived(images.filter((image) => image.rating === -1).length);
 	const visible = $derived(
-		images.filter(
-			(image) => image.rating >= minRating && tagFilter.every((tag) => image.tags.includes(tag))
-		)
+		images.filter((image) => {
+			const passerRating =
+				(image.rating >= 0 && image.rating >= minRating) || (visAvviste && image.rating === -1);
+			return passerRating && tagFilter.every((tag) => image.tags.includes(tag));
+		})
 	);
 	const selectedCount = $derived(images.filter((image) => image.rating >= 3).length);
 
@@ -91,26 +96,7 @@
 		}
 	}
 
-	// Tag-redigering i storvisningen.
-	let tagDraft = $state('');
-
-	function addTag(event: SubmitEvent) {
-		event.preventDefault();
-		const image = current;
-		const tag = tagDraft.trim();
-		if (!image || !tag || image.tags.includes(tag)) return;
-		tagDraft = '';
-		void persist(image, image.rating, [...image.tags, tag]);
-	}
-	function removeTag(tag: string) {
-		const image = current;
-		if (!image) return;
-		void persist(
-			image,
-			image.rating,
-			image.tags.filter((t) => t !== tag)
-		);
-	}
+	// Tag-redigering skjer i TagEditor-komponenten.
 
 	function isTextField(target: EventTarget | null): boolean {
 		if (!(target instanceof HTMLElement)) return false;
@@ -122,12 +108,18 @@
 		);
 	}
 
+	function toggleAvvis(image: LibraryImage) {
+		void persist(image, image.rating === -1 ? 0 : -1, image.tags);
+	}
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (!viewerOpen || event.defaultPrevented || isTextField(event.target)) return;
 		if (event.key === 'ArrowRight') stepViewer(1);
 		else if (event.key === 'ArrowLeft') stepViewer(-1);
 		else if (/^[0-5]$/.test(event.key) && current) {
 			void persist(current, Number(event.key), current.tags);
+		} else if (event.key === 'x' && current) {
+			toggleAvvis(current);
 		} else return;
 		event.preventDefault();
 	}
@@ -152,6 +144,12 @@
 			<option value={5}>5★</option>
 		</select>
 	</label>
+	{#if avvisteCount > 0}
+		<label class="filter-avviste">
+			<input type="checkbox" bind:checked={visAvviste} />
+			Vis avviste ({avvisteCount})
+		</label>
+	{/if}
 	<div class="filter-tags" role="group" aria-label="Filtrer på tagger">
 		{#each allTags as tag (tag)}
 			<button
@@ -182,10 +180,10 @@
 {:else}
 	<ul class="galleri">
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
-			<li>
+			<li class="kort">
 				<button
 					type="button"
-					class="kort"
+					class="ramme-knapp"
 					onclick={() => openViewer(index)}
 					aria-label={`Åpne ${image.file} i storvisning`}
 				>
@@ -196,28 +194,32 @@
 							<span class="ingen-preview" aria-hidden="true">Ingen preview</span>
 						{/if}
 					</span>
-					<span class="kort-metakolonne">
-						<span class="kort-filnavn">{image.file}</span>
-						{#if image.rating > 0}
-							<Rating
-								value={image.rating}
-								readOnly
-								getValueLabel={(value) => `${value} av 5 stjerner`}
-							>
-								<RatingItem>
-									<StarIcon aria-hidden="true" />
-								</RatingItem>
-							</Rating>
-						{/if}
-						{#if image.tags.length > 0}
-							<span class="kort-tags">
-								{#each image.tags as tag (tag)}
-									<span class="tag-chip statisk">{tag}</span>
-								{/each}
-							</span>
-						{/if}
-					</span>
+					<span class="kort-filnavn">{image.file}</span>
 				</button>
+				<div class="kort-meta">
+					{#if image.rating === -1}
+						<span class="avvis-merke"><CircleXIcon aria-hidden="true" /> Avvist</span>
+					{:else}
+						<Rating
+							value={image.rating}
+							deselectable
+							aria-label={`Gi ${image.file} stjerner`}
+							onValueChange={(value) => void persist(image, value ?? 0, image.tags)}
+							getValueLabel={(value) => `${value} av 5 stjerner`}
+						>
+							<RatingItem>
+								<StarIcon aria-hidden="true" />
+							</RatingItem>
+						</Rating>
+					{/if}
+					{#if image.tags.length > 0}
+						<span class="kort-tags">
+							{#each image.tags as tag (tag)}
+								<span class="tag-chip statisk">{tag}</span>
+							{/each}
+						</span>
+					{/if}
+				</div>
 			</li>
 		{/each}
 	</ul>
@@ -250,43 +252,22 @@
 							<RatingItem>
 								<StarIcon aria-hidden="true" />
 							</RatingItem>
-						</Rating>
-						<span class="hint">Stjerner, piltaster eller 0–5 på tastaturet</span>
+							</Rating>
+							<span class="hint">Stjerner, piltaster eller 0–5 på tastaturet</span>
+							</div>
+
+					<div class="felt">
+						<span class="felt-leder" id="avvis-leder">Avvis</span>
+						<AvvisKnapp avvist={current.rating === -1} onToggle={() => toggleAvvis(current)} />
 					</div>
 
 					<div class="felt">
 						<span class="felt-leder" id="tags-leder">Tags</span>
-						<div class="tag-editor" aria-labelledby="tags-leder">
-							{#each current.tags as tag (tag)}
-								<span class="tag-chip statisk">
-									{tag}
-									<button
-										type="button"
-										class="tag-fjern"
-										aria-label={`Fjern taggen ${tag}`}
-										onclick={() => removeTag(tag)}
-									>
-										<XIcon aria-hidden="true" />
-									</button>
-								</span>
-							{/each}
-						</div>
-						<form class="tag-skjema" onsubmit={addTag}>
-							<Input
-								bind:value={tagDraft}
-								placeholder="Ny tag, Enter for å legge til"
-								aria-label="Ny tag"
-							/>
-						</form>
+						<TagEditor tags={current.tags} onAdd={(tag) => void persist(current, current.rating, [...current.tags, tag])} onRemove={(tag) => void persist(current, current.rating, current.tags.filter((t) => t !== tag))} />
 					</div>
 
 					<div class="stor-knapper">
-						<Button
-							type="button"
-							disabled={viewerIndex === 0}
-							onclick={() => stepViewer(-1)}
-							aria-label="Forrige bilde"
-						>
+						<Button type="button" disabled={viewerIndex === 0} onclick={() => stepViewer(-1)}>
 							<ChevronLeftIcon aria-hidden="true" />
 							Forrige
 						</Button>
@@ -294,7 +275,6 @@
 							type="button"
 							disabled={viewerIndex >= visible.length - 1}
 							onclick={() => stepViewer(1)}
-							aria-label="Neste bilde"
 						>
 							Neste
 							<ChevronRightIcon aria-hidden="true" />
@@ -395,11 +375,21 @@
 	.kort {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: 0.375rem;
 		padding: 0.5rem;
 		border: 1px solid rgba(127, 127, 127, 0.3);
 		border-radius: 0.5rem;
-		background: transparent;
+	}
+
+	.kort:hover {
+		border-color: currentcolor;
+	}
+
+	.ramme-knapp {
+		display: block;
+		padding: 0;
+		border: none;
+		background: none;
 		color: inherit;
 		font: inherit;
 		text-align: left;
@@ -407,8 +397,13 @@
 		width: 100%;
 	}
 
-	.kort:hover {
-		border-color: currentcolor;
+	.kort-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		align-items: center;
+		/* Reservert rad: kort uten stjerner får samme høyde som ratede */
+		min-height: 1.35rem;
 	}
 
 	.ramme {
@@ -435,11 +430,13 @@
 		font-size: 0.85rem;
 	}
 
-	.kort-metakolonne {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		min-width: 0;
+	.kort-meta :global([data-slot='rating-item'] svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+
+	.kort-meta :global([data-slot='rating']) {
+		min-height: 1.35rem;
 	}
 
 	.kort-filnavn {
@@ -469,11 +466,6 @@
 
 	:global([data-slot='rating-item'][data-filled]) {
 		color: #e2a336;
-	}
-
-	:global([data-slot='rating-item'][data-readonly] svg) {
-		width: 1rem;
-		height: 1rem;
 	}
 
 	:global([data-slot='dialog-content'].storvisning) {
@@ -526,35 +518,32 @@
 		font-weight: 600;
 	}
 
-	.tag-editor {
-		display: flex;
-		gap: 0.375rem;
-		flex-wrap: wrap;
-	}
-
-	.tag-fjern {
-		display: inline-flex;
-		background: none;
-		border: none;
-		padding: 0;
-		color: inherit;
-		cursor: pointer;
-	}
-
-	.tag-fjern :global(svg) {
-		width: 0.85rem;
-		height: 0.85rem;
-	}
-
-	.tag-skjema :global(input) {
-		width: 100%;
-	}
-
 	.stor-knapper {
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
 		margin-block-start: auto;
+	}
+
+	.filter-avviste {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+		font-size: 0.9rem;
+	}
+
+	.avvis-merke {
+		display: inline-flex;
+		gap: 0.25rem;
+		align-items: center;
+		color: light-dark(#b91c1c, #f87171);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.avvis-merke :global(svg) {
+		width: 0.85rem;
+		height: 0.85rem;
 	}
 
 	@media (max-width: 50rem) {

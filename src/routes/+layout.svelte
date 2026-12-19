@@ -1,5 +1,7 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import HovedMeny from '#lib/components/nav/hoved-meny.svelte';
+	import ImportBanner from '#lib/components/import/import-banner.svelte';
 	import '@ui-sdk/core/web.css';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
@@ -12,11 +14,23 @@
 	<title>Bilde Inject</title>
 </svelte:head>
 
-<nav class="nav">
-	<a href="/">Importer</a>
-	<a href="/prosjekter">Prosjekter</a>
-</nav>
+<header class="topp">
+	<HovedMeny />
+</header>
+
+<ImportBanner />
 
 <main>
 	{@render children()}
 </main>
+
+<style>
+	.topp {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		padding-block: 0.5rem;
+		background: var(--ui-background);
+		border-block-end: 1px solid var(--ui-border);
+	}
+</style>
