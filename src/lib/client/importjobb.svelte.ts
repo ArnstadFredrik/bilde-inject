@@ -188,8 +188,15 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 		}
 	}
 
+	// Watchdog: en død keep-alive-forbindelse kan svelge POST-en i det stille
+	// (serveren mottar den aldri, fetch henger for alltid). Abort etter 30 s
+	// uten data, og prøv én gang til hvis ingen hendelser er mottatt.
+	const STALL_MS = 30_000;
+	let hendelserMottatt = 0;
+
 	function handleEvent(event: any) {
 		if (!jobb) return;
+		hendelserMottatt += 1;
 		switch (event.type) {
 			case 'start':
 				break;
@@ -239,52 +246,77 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 		}
 	}
 
-	try {
-		const response = await fetch('/import/fullfor', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({
-				jobb: jobb.id,
-				prosjektNavn: jobb.prosjektnavn,
-				modus: valg.modus,
-				aar: valg.aar
-			})
-		});
-		if (!response.ok || !response.body) {
-			const problem = (await response.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(
-				problem?.message ??
-					(response.status === 403
-						? 'Tjeneren avviste fullføringen (403) — ORIGIN i containeren må matche adressen du åpner appen på.'
-						: `Fullføring feilet (${response.status})`)
-			);
-		}
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder();
-		let buffer = '';
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			buffer += decoder.decode(value, { stream: true });
-			let linjeslutt: number;
-			while ((linjeslutt = buffer.indexOf('\n')) >= 0) {
-				const linje = buffer.slice(0, linjeslutt).trim();
-				buffer = buffer.slice(linjeslutt + 1);
-				if (linje) handleEvent(JSON.parse(linje));
+	for (let forsøk = 1; forsøk <= 2; forsøk++) {
+		const abort = new AbortController();
+		let vekkerklokke: ReturnType<typeof setTimeout> | undefined;
+		const nullstillVekkerklokke = () => {
+			clearTimeout(vekkerklokke);
+			vekkerklokke = setTimeout(() => abort.abort(), STALL_MS);
+		};
+		try {
+			nullstillVekkerklokke();
+			const response = await fetch('/import/fullfor', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					jobb: jobb.id,
+					prosjektNavn: jobb.prosjektnavn,
+					modus: valg.modus,
+					aar: valg.aar
+				}),
+				signal: abort.signal
+			});
+			nullstillVekkerklokke();
+			if (!response.ok || !response.body) {
+				const problem = (await response.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(
+					problem?.message ??
+						(response.status === 403
+							? 'Tjeneren avviste fullføringen (403) — ORIGIN i containeren må matche adressen du åpner appen på.'
+							: `Fullføring feilet (${response.status})`)
+				);
 			}
-		}
-	} catch (e) {
-		if (jobb) jobb.feil = (e as Error).message;
-	} finally {
-		if (jobb) {
-			jobb.busy = false;
-			jobb.fase = 'ferdig';
-			for (const [navn, rad] of Object.entries(jobb.fremdrift)) {
-				if (rad.status === 'kø' || AKTIV.has(rad.status)) {
-					jobb.fremdrift[navn] = { status: 'feilet', detalj: rad.detalj ?? 'avbrutt' };
+			const reader = response.body.getReader();
+			const decoder = new TextDecoder();
+			let buffer = '';
+			for (;;) {
+				const { done, value } = await reader.read();
+				nullstillVekkerklokke();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				let linjeslutt: number;
+				while ((linjeslutt = buffer.indexOf('\n')) >= 0) {
+					const linje = buffer.slice(0, linjeslutt).trim();
+					buffer = buffer.slice(linjeslutt + 1);
+					if (linje) handleEvent(JSON.parse(linje));
 				}
 			}
+			break;
+		} catch (e) {
+			clearTimeout(vekkerklokke);
+			const varStall = (e as Error).name === 'AbortError';
+			// Retry er bare trygt hvis serveren aldri startet behandlingen
+			// (ingen hendelser mottatt) — ellers kan filer bli dobbelt-importert.
+			if (hendelserMottatt > 0 || forsøk === 2) {
+				if (jobb) {
+					jobb.feil = varStall
+						? 'Mistet kontakten med tjeneren under import — last siden på nytt for å se hva som ble lagret.'
+						: (e as Error).message;
+				}
+				break;
+			}
+			console.warn(`[bilde-inject] fullfor: svar uteble (${forsøk}. forsøk), prøver igjen`);
 		}
-		void invalidateAll();
 	}
+
+	if (jobb) {
+		jobb.busy = false;
+		jobb.fase = 'ferdig';
+		for (const [navn, rad] of Object.entries(jobb.fremdrift)) {
+			if (rad.status === 'kø' || AKTIV.has(rad.status)) {
+				jobb.fremdrift[navn] = { status: 'feilet', detalj: rad.detalj ?? 'avbrutt' };
+			}
+		}
+	}
+	void invalidateAll();
 }

@@ -37,15 +37,26 @@ type StreamEvent =
  * «exif» = hvert bilde i sitt EXIF-år, «fast» = alle i angitt år.
  */
 export const POST: RequestHandler = async ({ request }) => {
+	debugLog('fullfor: request mottatt');
 	const body = (await request.json().catch(() => null)) as FullforBody | null;
-	if (!body) error(400, 'Forventet JSON');
+	if (!body) {
+		feilLog('fullfor: ugyldig JSON-body');
+		error(400, 'Forventet JSON');
+	}
 	const jobId = String(body.jobb ?? '');
 	const prosjektNavn = String(body.prosjektNavn ?? '').trim();
-	if (!prosjektNavn) error(400, 'Prosjektnavn mangler');
+	if (!prosjektNavn) {
+		feilLog('fullfor: prosjektnavn mangler');
+		error(400, 'Prosjektnavn mangler');
+	}
 	const modus = String(body.modus ?? '');
-	if (modus !== 'exif' && modus !== 'fast') error(400, 'Ugyldig år-modus');
+	if (modus !== 'exif' && modus !== 'fast') {
+		feilLog('fullfor: ugyldig år-modus', modus);
+		error(400, 'Ugyldig år-modus');
+	}
 	const fastAar = modus === 'fast' ? Number(body.aar) : undefined;
 	if (modus === 'fast' && (!Number.isInteger(fastAar) || (fastAar as number) < 1900)) {
+		feilLog('fullfor: ugyldig år', body.aar);
 		error(400, 'Ugyldig år');
 	}
 
@@ -53,9 +64,13 @@ export const POST: RequestHandler = async ({ request }) => {
 	try {
 		staged = hentStagedeFiler(jobId);
 	} catch (e) {
+		feilLog(`fullfor: staging-jobb mangler (${jobId})`, e);
 		error(404, (e as Error).message);
 	}
-	if (staged.length === 0) error(400, 'Staging-jobben har ingen filer');
+	if (staged.length === 0) {
+		feilLog(`fullfor: staging-jobben ${jobId} har ingen filer`);
+		error(400, 'Staging-jobben har ingen filer');
+	}
 
 	const encoder = new TextEncoder();
 	const stream = new ReadableStream<Uint8Array>({
