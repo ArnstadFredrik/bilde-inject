@@ -4,7 +4,7 @@ import path from 'node:path';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { exiftool } from './exiftool';
-import { inject, type IncomingFile } from './inject';
+import { inject, type IncomingFile, type InjectEvent } from './inject';
 
 let library: string;
 let work: string;
@@ -56,6 +56,30 @@ describe('inject', () => {
 		const jpg = await readFile(path.join(result.projectDir, 'bilde', 'DSCF0001.JPG'));
 		expect(jpg.length).toBeGreaterThan(0);
 		expect(result.stored.map((s) => s.subfolder).sort()).toEqual(['bilde', 'raw']);
+	});
+
+	it('sender per-fil hendelser i rekkefølge til onEvent', async () => {
+		const events: InjectEvent[] = [];
+		await inject(
+			[
+				{ name: 'DSCF0001.RAF', data: fakeRaf() },
+				{ name: 'notat.txt', data: Buffer.from('ikke et bilde') },
+				{ name: 'DSCF0001.JPG', data: await plainJpeg() }
+			],
+			'Hendelser',
+			{ root: library, onEvent: (event) => events.push(event) }
+		);
+		expect(events.map((e) => `${e.type}:${e.fil}`)).toEqual([
+			'hoppet-over:notat.txt',
+			'leser:DSCF0001.RAF',
+			'leser:DSCF0001.JPG',
+			'lagret:DSCF0001.RAF',
+			'lagret:DSCF0001.JPG'
+		]);
+		const rawHendelse = events.find((e) => e.type === 'lagret' && e.fil === 'DSCF0001.RAF');
+		expect(rawHendelse?.type === 'lagret' && rawHendelse.mappe).toBe('raw');
+		const jpgHendelse = events.find((e) => e.type === 'lagret' && e.fil === 'DSCF0001.JPG');
+		expect(jpgHendelse?.type === 'lagret' && jpgHendelse.lagretSom).toBe('DSCF0001.JPG');
 	});
 
 	it('bruker EXIF-år (tidligste DateTimeOriginal) som prosjektår', async () => {

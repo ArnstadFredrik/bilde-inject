@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { exiftool } from './exiftool';
-import { generatePreviews, PREVIEW_DIR } from './preview';
+import { generatePreview, generatePreviews, PREVIEW_DIR, PREVIEW_MAX_EDGE } from './preview';
 
 let library: string;
 let work: string;
@@ -73,6 +73,25 @@ describe('preview-generering', () => {
 		expect(stor.height).toBeLessThanOrEqual(1000);
 		const liten = await sharp(await readFile(path.join(project, PREVIEW_DIR, 'liten.jpg.webp'))).metadata();
 		expect(liten.width).toBe(320);
+	});
+
+	it('generatePreview lager preview for én fil og rører aldri eksisterende (wx)', async () => {
+		const project = await putProject('perf');
+		await writeFile(path.join(project, 'bilde', 'en.jpg'), await jpegBytes(PREVIEW_MAX_EDGE + 200, 600), {
+			flag: 'wx'
+		});
+
+		const first = await generatePreview(project, 'bilde', 'en.jpg');
+		expect(first.created).toBe(true);
+		const meta = await sharp(await readFile(path.join(project, PREVIEW_DIR, 'en.jpg.webp'))).metadata();
+		expect(meta.width).toBe(PREVIEW_MAX_EDGE);
+
+		// Andre runde: eksisterende preview er urørt (created: false, samme innhold)
+		const previewPath = path.join(project, PREVIEW_DIR, 'en.jpg.webp');
+		const before = await readFile(previewPath);
+		const second = await generatePreview(project, 'bilde', 'en.jpg');
+		expect(second.created).toBe(false);
+		expect(await readFile(previewPath)).toEqual(before);
 	});
 
 	it('overskriver aldri eksisterende preview (andre runde = created: false, uendret fil)', async () => {
