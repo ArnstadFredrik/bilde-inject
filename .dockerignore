@@ -1,0 +1,13 @@
+# Ikke-sendte filer til Docker-konteksten
+node_modules
+build
+.svelte-kit
+.output
+.git
+.env
+.env.*
+bibliotek
+tests
+*.md
+.vscode
+.claude

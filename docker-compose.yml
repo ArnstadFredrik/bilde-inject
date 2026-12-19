@@ -1,0 +1,18 @@
+services:
+  bilde-inject:
+    # CI bygger og pusher imaget ved tag v*; lokalt kan du bygge med `build: .`
+    image: ghcr.io/arnstadfredrik/bilde-inject:latest
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # ORIGIN må matche URL-en appen besøkes på (HTTPS/host) for korrekt forms.
+      - ORIGIN=http://localhost:3000
+      - PORT=3000
+      - LIBRARY_ROOT=/library
+    volumes:
+      # Bind-mount av bildebiblioteket. Appen skriver KUN nye filer/mapper
+      # (wx-semantikk); eksisterende filer røres aldri. Bytt stien til din
+      # bilde-mappe på verten.
+      - ./bibliotek:/library:rw
+    restart: unless-stopped

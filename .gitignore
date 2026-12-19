@@ -22,3 +22,7 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Bildebiblioteket (bind-mount) — aldri i repoet
+bibliotek/*
+!bibliotek/.gitkeep
