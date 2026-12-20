@@ -92,6 +92,22 @@
 			}))
 			.filter((y) => y.projects.length > 0);
 	});
+
+	// Paginering: tabellen kan bli kjempelang med mange år/prosjekter.
+	const SIDE_STORRELSE = 25;
+	let side = $state(0);
+
+	const rader = $derived(
+		filtrerteAar.flatMap((y) => y.projects.map((p) => ({ aar: y.year, prosjekt: p })))
+	);
+	const antallSider = $derived(Math.max(1, Math.ceil(rader.length / SIDE_STORRELSE)));
+	const synligeRader = $derived(rader.slice(side * SIDE_STORRELSE, (side + 1) * SIDE_STORRELSE));
+
+	// Nytt søk = tilbake til første side.
+	$effect(() => {
+		void filter;
+		side = 0;
+	});
 </script>
 
 <p class="status" role="status">
@@ -143,20 +159,43 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each filtrerteAar as year (year.year)}
-					{#each year.projects as project (project.name)}
-						<tr>
-							<td>{year.year}</td>
-							<td>{project.name}</td>
-							<td class="tall">{project.rawCount}</td>
-							<td class="tall">{project.bildeCount}</td>
-							<td class="tall">{formatBytes(project.bytes)}</td>
-							<td class="tall">{project.previewCount}/{project.rawCount + project.bildeCount}</td>
-						</tr>
-					{/each}
+				{#each synligeRader as rad (rad.aar + '/' + rad.prosjekt.name)}
+					<tr>
+						<td>{rad.aar}</td>
+						<td>{rad.prosjekt.name}</td>
+						<td class="tall">{rad.prosjekt.rawCount}</td>
+						<td class="tall">{rad.prosjekt.bildeCount}</td>
+						<td class="tall">{formatBytes(rad.prosjekt.bytes)}</td>
+						<td class="tall">{rad.prosjekt.previewCount}/{rad.prosjekt.rawCount + rad.prosjekt.bildeCount}</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
+
+		{#if antallSider > 1}
+			<nav class="paginering" aria-label="Prosjektsider">
+				<button
+					type="button"
+					class="sideknapp"
+					disabled={side === 0}
+					onclick={() => (side = Math.max(0, side - 1))}
+				>
+					Forrige
+				</button>
+				<span class="sideinfo">
+					Side {side + 1} av {antallSider} · {rader.length}
+					{rader.length === 1 ? 'prosjekt' : 'prosjekter'}
+				</span>
+				<button
+					type="button"
+					class="sideknapp"
+					disabled={side >= antallSider - 1}
+					onclick={() => (side = Math.min(antallSider - 1, side + 1))}
+				>
+					Neste
+				</button>
+			</nav>
+		{/if}
 
 		<!-- Widget 3: rating-fordelingen -->
 		{#if stats.ratings.length > 0}
