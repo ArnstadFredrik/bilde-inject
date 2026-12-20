@@ -16,6 +16,7 @@ function dbInstans(): DatabaseSync {
 		mkdirSync(dirname(DB_STI), { recursive: true });
 		db = new DatabaseSync(DB_STI);
 		db.exec('CREATE TABLE IF NOT EXISTS innstilling (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL)');
+		db.exec('CREATE TABLE IF NOT EXISTS cache (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL, tid INTEGER NOT NULL)');
 	}
 	return db;
 }
@@ -33,6 +34,34 @@ function skrivVerdi(nokkel: string, verdi: string): void {
 			'INSERT INTO innstilling (nokkel, verdi) VALUES (?, ?) ON CONFLICT(nokkel) DO UPDATE SET verdi = excluded.verdi'
 		)
 		.run(nokkel, verdi);
+}
+
+/** Cache for tunge beregninger (f.eks. bibliotek-statistikk) i samme db. */
+export interface CacheRad {
+	verdi: string;
+	tid: number;
+}
+
+export function lesCache(nokkel: string): CacheRad | null {
+	const rad = dbInstans()
+		.prepare('SELECT verdi, tid FROM cache WHERE nokkel = ?')
+		.get(nokkel) as { verdi: string; tid: number } | undefined;
+	return rad ?? null;
+}
+
+export function skrivCache(nokkel: string, verdi: string): void {
+	dbInstans()
+		.prepare(
+			'INSERT INTO cache (nokkel, verdi, tid) VALUES (?, ?, ?) ON CONFLICT(nokkel) DO UPDATE SET verdi = excluded.verdi, tid = excluded.tid'
+		)
+		.run(nokkel, verdi, Date.now());
+}
+
+// Tabellen opprettes sammen med resten.
+export function initDb(): void {
+	dbInstans().exec(
+		'CREATE TABLE IF NOT EXISTS cache (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL, tid INTEGER NOT NULL)'
+	);
 }
 
 /** Standard ekskluderinger: eksporterte/ferdig redigerte bilder sorteres ut. */

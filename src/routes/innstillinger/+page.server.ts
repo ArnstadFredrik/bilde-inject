@@ -1,18 +1,7 @@
-import { libraryRoot } from '#lib/server/library/config';
-import { PREVIEW_DIR, PREVIEW_MAX_EDGE, PREVIEW_QUALITY } from '#lib/server/library/preview';
-import { libraryStats } from '#lib/server/library/stats';
-import { hentEkskluderGlobs } from '#lib/server/library/settings';
+import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
+/** Landingssidene er under sidemenyen — statistikk er startpunktet. */
 export const load: PageServerLoad = async () => {
-	const stats = await libraryStats(libraryRoot());
-	return {
-		stats,
-		ekskluderGlobs: await hentEkskluderGlobs(),
-		preview: {
-			dir: PREVIEW_DIR,
-			maxEdge: PREVIEW_MAX_EDGE,
-			quality: PREVIEW_QUALITY
-		}
-	};
+	redirect(307, '/innstillinger/statistikk');
 };
