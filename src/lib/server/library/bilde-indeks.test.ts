@@ -15,12 +15,14 @@ const { DB_FIL } = vi.hoisted(() => {
 	return { DB_FIL: fil };
 });
 import {
+	erIndeksert,
 	hentIndekserteBilder,
 	indekserProsjekt,
 	lagretFingeravtrykk,
 	oppdaterBildeMeta,
 	prosjektFingeravtrykk,
-	leggIXmpKo
+	leggIXmpKo,
+	tvingFullIndeksering
 } from './bilde-indeks';
 import { dbInstans, initDb } from './settings';
 
@@ -117,6 +119,18 @@ describe('bilde-indeks', () => {
 			.all('2026/Testprosjekt') as Array<{ prosjekt: string; subfolder: string; fil: string; rating: number; flag: number; tags: string }>;
 		expect(ko).toHaveLength(1);
 		expect(ko[0]).toMatchObject({ rating: 5, flag: 1, tags: '["jul"]' });
+	});
+
+	it('erIndeksert/tvingFullIndeksering: skip-logikk', async () => {
+		// Testprosjektet er indeksert:
+		expect(erIndeksert(2026, 'Testprosjekt')).toBe(true);
+		// Tving full indeksering sletter indeks-radene (ikke bilde-dataene):
+		tvingFullIndeksering();
+		expect(erIndeksert(2026, 'Testprosjekt')).toBe(false);
+		expect(hentIndekserteBilder(2026, 'Testprosjekt').length).toBe(2);
+		// Neste indeksering gjenoppretter indeks-radene:
+		await indekserProsjekt(rot, 2026, 'Testprosjekt');
+		expect(erIndeksert(2026, 'Testprosjekt')).toBe(true);
 	});
 
 	it('initDb oppretter alle tabeller', () => {

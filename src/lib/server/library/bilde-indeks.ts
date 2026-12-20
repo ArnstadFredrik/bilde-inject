@@ -74,11 +74,19 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 	}));
 }
 
-export function indeksFinnes(ar: number, navn: string): boolean {
+/** Sann når prosjektet er ferdig indeksert (har en lagret fingeravtrykk-rad). */
+export function erIndeksert(ar: number, navn: string): boolean {
 	const rad = dbInstans()
-		.prepare('SELECT COUNT(*) AS n FROM bilde WHERE prosjekt = ?')
+		.prepare('SELECT COUNT(*) AS n FROM indeks WHERE prosjekt = ?')
 		.get(nokkel(ar, navn)) as { n: number };
 	return rad.n > 0;
+}
+
+/** Indekser alle prosjekter på nytt ved neste kjøring (f.eks. nye ekskluderingsglobs). */
+export function tvingFullIndeksering(): void {
+	initDb();
+	dbInstans().prepare('DELETE FROM indeks').run();
+	jobbLogg('bilde-indeks', 'full indeksering tvunget — alle prosjekter kjøres på nytt');
 }
 
 /**
@@ -275,8 +283,16 @@ async function indekserAlle(): Promise<void> {
 			}
 		}
 	}
+	let hoppetOver = 0;
 	for (const { year, name } of prosjekter) {
 		try {
+			// Allerede indeksert (fra tidligere kjøring/restart)? Hopp over —
+			// endringer fanges av /bilder-fingerprintsjekken, hendelser og
+			// tvungen full indeksering (ekskluderingsglobs/strukturendring).
+			if (erIndeksert(year, name)) {
+				hoppetOver += 1;
+				continue;
+			}
 			const antall = await indekserProsjekt(root, year, name);
 			jobbLogg('bilde-indeks', `${year}/${name}: ${antall} bilder`);
 			// Progressivt tre: oversikten viser prosjektene etter hvert som de
@@ -287,7 +303,11 @@ async function indekserAlle(): Promise<void> {
 			console.error(`[jobbko] bilde-indeks: feilet for ${year}/${name}`, e);
 		}
 	}
-	jobbLogg('bilde-indeks', `${prosjekter.length} prosjekter indeksert`);
+	jobbLogg(
+		'bilde-indeks',
+		`${prosjekter.length - hoppetOver} prosjekter indeksert` +
+			(hoppetOver > 0 ? `, ${hoppetOver} allerede indeksert (hoppet over)` : '')
+	);
 }
 
 registrerJobb('bilde-indeks', indekserAlle);
@@ -303,8 +323,13 @@ export function planleggProsjektIndeks(ar: number | string, navn: string, forsin
 	})();
 }
 
-/** Planlegger full bibliotek-indeksering (alle prosjekter, sekvensielt). */
-export function planleggBibliotekIndeks(forsinkelseMs = 0): void {
+/**
+ * Planlegger bibliotek-indeksering. Uten tving: bare prosjekter som
+ * mangler indeks (gjenopptar avbrutte første-ganger, ellers et raskt
+ * nei-takk). Med tving: alle prosjekter kjøres på nytt.
+ */
+export function planleggBibliotekIndeks(forsinkelseMs = 0, tving = false): void {
+	if (tving) tvingFullIndeksering();
 	planlegg('bilde-indeks', forsinkelseMs);
 }
 

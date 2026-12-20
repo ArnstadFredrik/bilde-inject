@@ -251,7 +251,8 @@ async function treSjekk(): Promise<void> {
 	const fp = await fingeravtrykkMemo(libraryRoot());
 	if (fp !== cached.fingeravtrykk) {
 		jobbLogg('prosjekt-tre', 'strukturendring oppdaget — indekserer på nytt');
-		planlegg('bilde-indeks', 0);
+		const { planleggBibliotekIndeks } = await import('./bilde-indeks');
+		planleggBibliotekIndeks(0, true);
 	}
 }
 

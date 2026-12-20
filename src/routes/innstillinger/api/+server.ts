@@ -23,6 +23,6 @@ export const PUT: RequestHandler = async ({ request }) => {
 	// Ekskluderingslisten endrer tre, statistikk og bilde-indeks:
 	treUgyldig();
 	statistikkUgyldig();
-	planleggBibliotekIndeks(1_000);
+	planleggBibliotekIndeks(1_000, true);
 	return json({ ok: true, ekskluderGlobs: await hentEkskluderGlobs() });
 };
