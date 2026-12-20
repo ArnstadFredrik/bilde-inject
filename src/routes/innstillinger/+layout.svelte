@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { ChartColumnIcon, ImageIcon, FilterIcon } from '@lucide/svelte';
+	import { APP_VERSJON } from '#lib/versjon';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -32,6 +33,8 @@
 		{@render children()}
 	</div>
 </div>
+
+<p class="versjon" title="Kjørende app-versjon (release-tag)">v{APP_VERSJON}</p>
 
 <style>
 	.innstillinger-rad {
@@ -72,6 +75,13 @@
 	.lenke :global(svg.ikon) {
 		width: 1rem;
 		height: 1rem;
+	}
+
+	.versjon {
+		margin: 1.5rem 0 0;
+		font-size: 0.75rem;
+		opacity: 0.5;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.innhold {

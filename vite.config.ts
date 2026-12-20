@@ -1,8 +1,16 @@
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
+			// App-versjon bakes inn ved bygging (package.json) — kan overstyres
+			// av APP_VERSJON-env (release.yml setter den til tag-navnet).
+			// NB: || ikke ?? — Dockerfile kan sette APP_VERSJON til tom streng
+			// når ARG mangler (lokal build), og '' er ikke nullish.
+			define: {
+				__APP_VERSJON__: JSON.stringify(process.env.APP_VERSJON || pkg.version)
+			},
 	plugins: [
 		sveltekit({
 			compilerOptions: {

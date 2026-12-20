@@ -4,6 +4,12 @@
 FROM node:24-slim AS build
 WORKDIR /app
 
+# Versjon fra release-tag (faller tilbake til package.json utenfor CI).
+ARG APP_VERSJON
+# Uten verdi (lokal build) må env variabelen IKKE settes til tom streng —
+# da overskriver den package.json-versjonen i vite define ('' ?? → '').
+ENV APP_VERSJON=${APP_VERSJON:-}
+
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 

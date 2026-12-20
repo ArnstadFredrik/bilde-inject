@@ -46,4 +46,12 @@ export function init(): Promise<void> {
 	});
 }
 
+// Versjonslinje i oppstartsloggen så det er lett å se hvilken versjon som
+// kjører i containeren (`docker logs bilde-import | head`).
+void (async () => {
+	const { APP_VERSJON } = await import('#lib/versjon');
+	const { libraryRoot } = await import('#lib/server/library/config');
+	console.log(`Bilde Inject v${APP_VERSJON} — bibliotek: ${libraryRoot()}`);
+})();
+
 void init();
