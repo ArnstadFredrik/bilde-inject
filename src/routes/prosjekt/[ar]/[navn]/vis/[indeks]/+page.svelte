@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, XIcon } from '@lucide/svelte';
 	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
 	import { StarIcon } from '@lucide/svelte';
@@ -7,6 +8,10 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// Rute-parametre kan være undefined i typene — de finnes alltid her.
+	const ar = $derived(page.params.ar ?? '');
+	const navn = $derived(page.params.navn ?? '');
 
 	// Filtrer-parametre fra prosjekt-siden (query) — samme semantikk der.
 	let minRating = $state(0);
@@ -33,7 +38,9 @@
 	// Lokal kopi: persist oppdaterer direkte uten å skanne hele biblioteket.
 	let images = $state<LibraryImage[]>([]);
 	$effect(() => {
-		images = data.images;
+		void data.prosjekt.then((r) => {
+			if (r.ok) images = r.images;
+		});
 	});
 
 	const visible = $derived(
@@ -56,7 +63,7 @@
 	}
 
 	function oppdaterUrl() {
-		const url = `/prosjekt/${data.year}/${encodeURIComponent(data.name)}/vis/${indeks}${queryStreng()}`;
+		const url = `/prosjekt/${ar}/${encodeURIComponent(navn)}/vis/${indeks}${queryStreng()}`;
 		replaceState(url, {});
 	}
 
@@ -71,12 +78,12 @@
 	}
 
 	function tilbake() {
-		void goto(`/prosjekt/${data.year}/${encodeURIComponent(data.name)}`);
+		void goto(`/prosjekt/${ar}/${encodeURIComponent(navn)}`);
 	}
 
 	const previewUrl = (image: LibraryImage) =>
 		image.preview
-			? `/prosjekt/${data.year}/${encodeURIComponent(data.name)}/preview/${encodeURIComponent(image.preview)}`
+			? `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview/${encodeURIComponent(image.preview)}`
 			: null;
 
 	// Samme persist som prosjekt-siden: optimistisk, rollback ved feil.
@@ -88,7 +95,7 @@
 		image.flag = flag;
 		try {
 			const response = await fetch(
-				`/prosjekt/${data.year}/${encodeURIComponent(data.name)}/meta`,
+				`/prosjekt/${ar}/${encodeURIComponent(navn)}/meta`,
 				{
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
@@ -157,6 +164,9 @@
 
 	let startXPunkt = 0;
 	let startYPunkt = 0;
+	let sisteTapTid = 0;
+	let sisteTapX = 0;
+	let sisteTapY = 0;
 	function touchStart(event: TouchEvent) {
 		if (iOverlay(event.target)) return;
 		if (event.touches.length === 2) {
@@ -206,8 +216,20 @@
 			if (varPinch || zoomet) return; // aldri sveip rett etter/under pinch
 		}
 		if (zoomet || pinchAktiv) return;
-		const dx = event.changedTouches[0].clientX - startXPunkt;
-		const dy = event.changedTouches[0].clientY - startYPunkt;
+		const x = event.changedTouches[0].clientX;
+		const y = event.changedTouches[0].clientY;
+		const dx = x - startXPunkt;
+		const dy = y - startYPunkt;
+		// Dobbelttrykk på bildet flagger det (som hjerte i sosiale apper)
+		const naa = Date.now();
+		if (naa - sisteTapTid < 350 && Math.hypot(x - sisteTapX, y - sisteTapY) < 40) {
+			sisteTapTid = 0;
+			if (current) toggleBehold(current);
+			return;
+		}
+		sisteTapTid = naa;
+		sisteTapX = x;
+		sisteTapY = y;
 		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
 			step(dx < 0 ? 1 : -1);
 		}
@@ -217,7 +239,7 @@
 	}
 </script>
 
-<svelte:head><title>{data.name} · bilde {indeks + 1}</title></svelte:head>
+<svelte:head><title>{navn} · bilde {indeks + 1}</title></svelte:head>
 
 {#if current}
 	<div class="visning">
@@ -300,6 +322,10 @@
 		{#if saveError}
 			<p class="feil" role="alert">{saveError}</p>
 		{/if}
+	</div>
+{:else if images.length === 0}
+	<div class="visning tom" role="status">
+		<p>Laster prosjektet …</p>
 	</div>
 {:else}
 	<div class="visning tom">
@@ -405,18 +431,23 @@
 		opacity: 0.7;
 	}
 
-	/* Overlay nede i bildet: navigasjon + flagg + avvis + rating */
+	/* Overlay nede i bildet: navigasjon + flagg + avvis + rating.
+	   Godt med luft mellom avvis og neste — lett å trykke feil på mobil. */
 	.bunn {
 		position: absolute;
 		inset-inline: 0;
 		inset-block-end: 0;
 		display: flex;
-		gap: 0.4rem;
+		gap: 0.65rem;
 		align-items: center;
 		justify-content: center;
-		padding: 0.6rem 0.5rem calc(0.6rem + env(safe-area-inset-bottom));
+		padding: 0.6rem 0.4rem calc(0.6rem + env(safe-area-inset-bottom));
 		background: linear-gradient(to top, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0));
 		z-index: 2;
+	}
+
+	.bunn :global(button[aria-label='Neste bilde']) {
+		margin-inline-start: 0.35rem;
 	}
 
 	.rating {
