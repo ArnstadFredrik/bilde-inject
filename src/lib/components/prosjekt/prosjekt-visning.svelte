@@ -80,6 +80,35 @@
 	let viewerIndex = $state(0);
 	const current = $derived(viewerOpen ? (visible[viewerIndex] ?? null) : null);
 
+	// Lukking: scroll grid-et så det sist viste bildet står ca. midt på skjermen.
+	let forrigeOpen = false;
+	function scrollTilKort(index: number) {
+		document
+			.querySelector(`[data-vis-indeks="${index}"]`)
+			?.scrollIntoView({ block: 'center' });
+	}
+	$effect(() => {
+		const lukketNaa = forrigeOpen && !viewerOpen;
+		forrigeOpen = viewerOpen;
+		if (lukketNaa) {
+			setTimeout(() => scrollTilKort(viewerIndex), 60);
+		}
+	});
+
+	// Tilbake fra mobil-vis-ruten: ?vis=<indeks> — scroll til bildet og rydd param.
+	let lestVisParam = false;
+	$effect(() => {
+		if (lestVisParam || images.length === 0) return;
+		lestVisParam = true;
+		const vis = Number(new URLSearchParams(location.search).get('vis'));
+		if (vis > 0) {
+			setTimeout(() => scrollTilKort(vis), 60);
+			const url = new URL(location.href);
+			url.searchParams.delete('vis');
+			history.replaceState(history.state, '', url.pathname + url.search);
+		}
+	});
+
 	function openViewer(index: number) {
 		viewerIndex = index;
 		viewerOpen = true;
@@ -275,7 +304,7 @@
 {:else}
 	<ul class="galleri">
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
-			<li class="kort" data-avvist={image.rating === -1} data-valgt={image.flag}>
+			<li class="kort" data-avvist={image.rating === -1} data-valgt={image.flag} data-vis-indeks={index}>
 				<button
 					type="button"
 					class="ramme-knapp"

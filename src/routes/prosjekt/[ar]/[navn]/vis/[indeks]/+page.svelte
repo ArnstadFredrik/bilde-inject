@@ -78,7 +78,8 @@
 	}
 
 	function tilbake() {
-		void goto(`/prosjekt/${ar}/${encodeURIComponent(navn)}`);
+		// Send med sist viste indeks så grid-et scroller dit ved lukking
+		void goto(`/prosjekt/${ar}/${encodeURIComponent(navn)}?vis=${indeks}`);
 	}
 
 	const previewUrl = (image: LibraryImage) =>
