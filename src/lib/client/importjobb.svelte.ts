@@ -58,6 +58,28 @@ export interface ImportJobb {
 const AKTIV: ReadonlySet<FilStatus> = new Set(['opplaster', 'leser', 'lagret', 'xmp', 'preview']);
 
 /**
+ * Jobb-id uten crypto.randomUUID: den finnes bare i secure contexts
+ * (https/localhost), og iOS Safari over http://<lan-ip> mangler den —
+ * da krasjet startImport rett etter at klar-listen var tømt, og
+ * draweren forsvant uten at importen startet.
+ */
+function nyJobbId(): string {
+	if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+		return crypto.randomUUID();
+	}
+	if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+		// UUID v4-format av tilfeldige bytes — getRandomValues finnes også
+		// i ikke-sikre kontekster.
+		const b = crypto.getRandomValues(new Uint8Array(16));
+		b[6] = (b[6] & 0x0f) | 0x40;
+		b[8] = (b[8] & 0x3f) | 0x80;
+		const hex = [...b].map((x) => x.toString(16).padStart(2, '0'));
+		return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10, 16).join('')}`;
+	}
+	return `jobb-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/**
  * Nåværende importjobb, eller null. Modul-nivå $state: tilstanden lever ved siden
  * av komponentene, så opplastingen fortsetter når brukeren navigerer til andre
  * sider (SvelteKits klient-router holder appen i live).
@@ -109,7 +131,7 @@ export function avbrytImport(): void {
 export function startImport(files: File[], prosjektnavn: string): void {
 	if (jobb?.busy) return;
 	klareFiler = []; // draweren viser jobb-statusen fra nå av
-	const id = crypto.randomUUID();
+	const id = nyJobbId();
 	const filnavn = files.map((file) => file.name);
 	jobb = {
 		id,
