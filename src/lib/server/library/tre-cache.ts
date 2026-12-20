@@ -20,7 +20,9 @@ import { PREVIEW_DIR } from './preview';
  */
 
 const NOKKEL = 'prosjektTre';
-const FP_MEMO_MS = 10_000;
+const FP_MEMO_MS = 60_000;
+/** Hvor lenge treet i cachen stoles på uten fingeravtrykk-sjekk. */
+const TRE_FERSK_MS = 60_000;
 
 export interface TreProsjekt {
 	year: number;
@@ -213,11 +215,20 @@ export async function treFraDb(root: string): Promise<{ tre: ProsjektTre; finger
 export async function oppdaterTreFraDb(root: string): Promise<void> {
 	const fraDb = await treFraDb(root);
 	if (!fraDb) return;
+	const gammel = hentCachedTre();
+	const uendret = gammel && JSON.stringify(gammel.tre) === JSON.stringify(fraDb.tre);
 	skrivCache(
 		NOKKEL,
 		JSON.stringify({ tre: fraDb.tre, fingeravtrykk: fraDb.fingeravtrykk, tid: Date.now() } satisfies CacheRad)
 	);
 	cachedFp = fraDb.fingeravtrykk;
+	// Ikke spam loggen ved restart: logg bare når innholdet faktisk endret seg.
+	if (!uendret) {
+		jobbLogg(
+			'prosjekt-tre',
+			`oppdatert fra bilde-indeks: ${fraDb.tre.years.length} år, ${fraDb.tre.projects.length} prosjekter`
+		);
+	}
 }
 
 function nokkelDb(year: number, name: string): string {
@@ -225,6 +236,26 @@ function nokkelDb(year: number, name: string): string {
 }
 
 registrerJobb('prosjekt-tre', beregnOgLagre);
+
+/**
+ * Bakgrunnssjekk av strukturen (kjøres fra hentTre når cachen er eldre enn
+ * TRE_FERSK_MS). Mismatch → bilde-indeksen kjøres på nytt: den oppdaterer
+ * db og skriver treet progressivt. Ingen disk-gang på request-tråden.
+ */
+async function treSjekk(): Promise<void> {
+	const cached = hentCachedTre();
+	if (!cached) {
+		planlegg('prosjekt-tre', 0);
+		return;
+	}
+	const fp = await fingeravtrykkMemo(libraryRoot());
+	if (fp !== cached.fingeravtrykk) {
+		jobbLogg('prosjekt-tre', 'strukturendring oppdaget — indekserer på nytt');
+		planlegg('bilde-indeks', 0);
+	}
+}
+
+registrerJobb('tre-sjekk', treSjekk);
 
 /** Starter fersk beregning i bakgrunnen (single-flight). */
 export function startTreBeregning(tving = false): boolean {
@@ -248,16 +279,20 @@ export interface TreResultat {
 export async function hentTre(): Promise<TreResultat> {
 	const cached = hentCachedTre();
 	if (!cached) {
-		// Ingen cache: IKKE beregn synkront — prosjekt-oversikten skal
-		// alltid svare umiddelbart. Oppstartsvarmingen (eller denne
-		// planleggingen) bygger treet i bakgrunnen; klienten poller.
+		// Ingen cache: IKKE beregn synkront — oversikten svarer umiddelbart
+		// med «Laster …», og bilde-indeksen (eller denne planleggingen)
+		// bygger treet i bakgrunnen.
 		planlegg('prosjekt-tre', 0);
 		return { tre: { years: [], projects: [] }, fersk: false };
 	}
-	const fp = await fingeravtrykkMemo(libraryRoot());
-	if (fp === cached.fingeravtrykk) return { tre: cached.tre, fersk: true };
-	planlegg('prosjekt-tre', 0);
-	return { tre: cached.tre, fersk: false };
+	// Fersk nok → server direkte fra db, ingen disk-gang på request-tråden
+	// (fingeravtrykk-gangen tok 15+ s på NAS bak Docker-mount).
+	if (Date.now() - cached.tid < TRE_FERSK_MS) {
+		return { tre: cached.tre, fersk: true };
+	}
+	// Eldre cache: server umiddelbart og sjekk strukturen i bakgrunnen.
+	planlegg('tre-sjekk', 0);
+	return { tre: cached.tre, fersk: true };
 }
 
 /** Markerer treet som endret (kall etter strukturendringer i biblioteket). */
