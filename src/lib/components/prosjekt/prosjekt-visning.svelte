@@ -338,6 +338,13 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <header class="prosjekt-header">
+	<nav class="breadcrumb" aria-label="Sti">
+		<a href="/prosjekter">Prosjekter</a>
+		<span class="skille" aria-hidden="true">/</span>
+		<span>{ar}</span>
+		<span class="skille" aria-hidden="true">/</span>
+		<span aria-current="page">{navn}</span>
+	</nav>
 	<div class="tittel-rad">
 		<h1>{navn}</h1>
 		<ProsjektPanel
@@ -581,6 +588,34 @@
 		max-width: 72rem;
 		margin-inline: auto;
 		margin-block-end: 1rem;
+	}
+
+	.breadcrumb {
+		display: flex;
+		gap: 0.4rem;
+		align-items: center;
+		font-size: 0.85rem;
+		opacity: 0.75;
+		margin-block-end: 0.35rem;
+	}
+
+	.breadcrumb a {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--ui-border);
+	}
+
+	.breadcrumb a:hover {
+		color: var(--ui-foreground);
+	}
+
+	.breadcrumb [aria-current='page'] {
+		font-weight: 600;
+		color: var(--ui-foreground);
+	}
+
+	.breadcrumb .skille {
+		opacity: 0.5;
 	}
 
 	.tittel-rad {

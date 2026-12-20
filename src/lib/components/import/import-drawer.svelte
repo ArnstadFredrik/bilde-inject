@@ -80,22 +80,12 @@
 			{/if}
 
 			{#if !jobb.busy && jobb.resultat}
-				<div class="resultat-rad">
-					<p class="resultat">
-						{jobb.resultat.lagretAntall} bilder lagret i
-						<a href="/prosjekt/{jobb.resultat.aar}/{encodeURIComponent(jobb.resultat.prosjekt)}"
-							>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
-						>
-					</p>
-					<!-- Prosjektmappen er klar: rett inn i utvelgelsen -->
-					<Button
-						type="button"
-						onclick={() =>
-							goto(`/prosjekt/${jobb.resultat!.aar}/${encodeURIComponent(jobb.resultat!.prosjekt)}`)}
+				<p class="resultat">
+					{jobb.resultat.lagretAntall} bilder lagret i
+					<a href="/prosjekt/{jobb.resultat.aar}/{encodeURIComponent(jobb.resultat.prosjekt)}"
+						>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
 					>
-						Vis prosjekt
-					</Button>
-				</div>
+				</p>
 			{/if}
 		{/if}
 	{/snippet}
@@ -152,11 +142,11 @@
 			</div>
 
 			{#if !minimer && !jobb && klare.length > 0}
-				<div class="statusfelt">
-					<p class="klar-hint">
-						Skriv inn prosjektnavn og trykk «Importer prosjekt» for å starte.
-					</p>
-				</div>
+					<div class="statusfelt">
+						<p class="klar-hint">
+							Skriv inn prosjektnavn og trykk «Importer prosjekt» for å starte.
+						</p>
+					</div>
 			{:else if !minimer && jobb && (jobb.busy || jobb.fase === 'ferdig')}
 				<div class="statusfelt">
 					<Progress value={totalVerdi} max={jobb.filer.length}>
@@ -170,7 +160,14 @@
 						<p class="faseliste">{faseDetaljer.join(' · ')}</p>
 					{/if}
 					{#if !jobb.busy && !jobb.feil && jobb.resultat}
-						<p class="ferdigtekst">✓ Alt ferdig — {jobb.resultat.lagretAntall} bilder lagret.</p>
+						<div class="ferdig-rad">
+							<p class="ferdigtekst">✓ Alt ferdig — {jobb.resultat.lagretAntall} bilder lagret.</p>
+							<!-- Prosjektmappen er klar: rett inn i utvelgelsen, fra headingen -->
+							<Button type="button" onclick={() =>
+								goto(`/prosjekt/${jobb.resultat!.aar}/${encodeURIComponent(jobb.resultat!.prosjekt)}`)}>
+								Vis prosjekt
+							</Button>
+						</div>
 					{/if}
 				</div>
 			{/if}
@@ -252,6 +249,19 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.ferdig-rad {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+
+	.ferdig-rad :global(button) {
+		height: 1.9rem;
+		font-size: 0.8rem;
+		padding-inline: 0.7rem;
+	}
+
 	.ferdigtekst {
 		margin: 0;
 		font-size: 0.8rem;
@@ -312,17 +322,6 @@
 	.feil {
 		margin: 0;
 		color: light-dark(#b91c1c, #f87171);
-	}
-
-	.resultat-rad {
-		display: flex;
-		gap: 0.75rem;
-		align-items: center;
-		flex-wrap: wrap;
-	}
-
-	.resultat-rad .resultat {
-		flex: 1 1 8rem;
 	}
 
 	.resultat {
