@@ -23,9 +23,9 @@ async function varm(): Promise<void> {
 	]);
 	await import('#lib/server/library/tre-cache'); // registrerer 'prosjekt-tre'
 	await import('#lib/server/library/stats-cache'); // registrerer 'statistikk'
-	const { planleggBibliotekIndeks, tømXmpKoVedOppstart } = await import(
+	const { planleggBibliotekIndeks, tømXmpKoVedOppstart, planleggMetaSynk } = await import(
 		'#lib/server/library/bilde-indeks'
-	); // registrerer 'bilde-indeks' + 'xmp-skriv'
+	); // registrerer 'bilde-indeks' + 'xmp-skriv' + 'meta-synk'
 
 	initDb();
 	if (!lesCache('bibliotekStats')) planlegg('statistikk', 0);
@@ -35,6 +35,10 @@ async function varm(): Promise<void> {
 	// på nytt). Hvis noe feiler, planlegger hentTre() jobben ved behov.
 	planleggBibliotekIndeks(1_000);
 	tømXmpKoVedOppstart();
+	// Synk xmp/rrdata med app-tilstanden (db) — backfiller rrdata for gamle
+	// prosjekter og skriver nullstillinger/endringer som bare lå i db.
+	// Forsinket slik at xmp-ko-tømmingen får tømt først.
+	planleggMetaSynk(10_000);
 }
 
 export function init(): Promise<void> {

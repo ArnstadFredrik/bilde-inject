@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,7 @@ import {
 	leggIXmpKo,
 	tvingFullIndeksering
 } from './bilde-indeks';
+import { utforNå } from './jobbko';
 import { readRrdata, skrivRrdata } from './rrdata';
 import { dbInstans, initDb } from './settings';
 
@@ -44,6 +45,7 @@ const XMP = (rating: number) =>
 beforeAll(async () => {
 	rot = await mkdtemp(path.join(tmpdir(), 'bilde-inject-idx-'));
 	dbSti = DB_FIL;
+	process.env.LIBRARY_ROOT = rot; // meta-synk resolved bildestier mot libraryRoot()
 	await mkdir(path.join(rot, '2026/Testprosjekt/raw'), { recursive: true });
 	await mkdir(path.join(rot, '2026/Testprosjekt/.preview'), { recursive: true });
 	await writeFile(path.join(rot, '2026/Testprosjekt/raw/DSCF0001.RAF'), 'rawdata');
@@ -54,6 +56,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await rm(rot, { recursive: true, force: true });
 	delete process.env.SETTINGS_DB;
+	delete process.env.LIBRARY_ROOT;
 });
 
 describe('bilde-indeks', () => {
@@ -183,5 +186,67 @@ describe('bilde-indeks', () => {
 			.all('2026/Testprosjekt', 'DSCF0002.RAF') as Array<{ rating: number }>;
 		expect(ko).toHaveLength(1);
 		expect(ko[0].rating).toBe(4);
+	});
+
+	it('meta-synk: backfiller manglende rrdata uten å røre xmp-en', async () => {
+		const sti = path.join(rot, '2026/Testprosjekt/raw/DSCF0001.RAF');
+		// Db stemmer med xmp-en på disk (rating 5), men rrdata mangler —
+		// slik gamle prosjekter (indeksert før rrdata-støtten) ser ut.
+		dbInstans()
+			.prepare('UPDATE bilde SET rating = 5, flag = 0, tags = ? WHERE fil = ?')
+			.run('[]', 'DSCF0001.RAF');
+		await rm(`${sti}.rrdata`);
+		const xmpFoer = await readFile(`${sti}.xmp`, 'utf8');
+		await utforNå('meta-synk');
+		// xmp-en er byte-identisk (ingen unødvendig skriv/mtime-bump):
+		expect(await readFile(`${sti}.xmp`, 'utf8')).toBe(xmpFoer);
+		expect(await readRrdata(sti)).toEqual({ rating: 5, flag: false, tags: [] });
+		const stempel = JSON.parse(await readFile(`${sti}.rrdata`, 'utf8'));
+		expect(stempel.kilde).toBe('bilde-inject');
+	});
+
+	it('meta-synk: db vinner når disk og db ikke er enige (nullstilling)', async () => {
+		const sti = path.join(rot, '2026/Testprosjekt/raw/DSCF0001.RAF');
+		dbInstans()
+			.prepare('UPDATE bilde SET rating = 0, flag = 0, tags = ? WHERE fil = ?')
+			.run('[]', 'DSCF0001.RAF');
+		await utforNå('meta-synk');
+		const xmp = await readFile(`${sti}.xmp`, 'utf8');
+		expect(xmp).toContain('xmp:Rating="0"');
+		expect(xmp).toContain('xmpDM:pick="0"');
+		const rr = JSON.parse(await readFile(`${sti}.rrdata`, 'utf8'));
+		expect(rr).toMatchObject({ rating: 0, flag: null });
+	});
+
+	it('meta-synk: lager ingen sidecarer for urørte bilder', async () => {
+		dbInstans()
+			.prepare('UPDATE bilde SET rating = 0, flag = 0, tags = ? WHERE fil = ?')
+			.run('[]', 'DSCF0002.RAF');
+		await utforNå('meta-synk');
+		await expect(stat(path.join(rot, '2026/Testprosjekt/raw/DSCF0002.RAF.xmp'))).rejects.toThrow();
+		await expect(
+			stat(path.join(rot, '2026/Testprosjekt/raw/DSCF0002.RAF.rrdata'))
+		).rejects.toThrow();
+	});
+
+	it('meta-synk: fremmed rrdata røres ikke, men xmp skapes fra db', async () => {
+		// fremmed.RAF har RapidRAWs egen rrdata (rating 5, adjustments) og
+		// er ikke indeksert fra før — sett den inn i db i sync med rrdata-en.
+		dbInstans()
+			.prepare(
+				`INSERT INTO bilde (prosjekt, subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon)
+				 VALUES ('2026/Testprosjekt', 'raw', 'fremmed.RAF', 1, 0, NULL, 5, 0, '[]', 0)`
+			)
+			.run();
+		const sti = path.join(rot, '2026/Testprosjekt/raw/fremmed.RAF');
+		const fremmedFoer = await readFile(`${sti}.rrdata`, 'utf8');
+		await utforNå('meta-synk');
+		// RapidRAWs redigeringsdata er urørt:
+		expect(await readFile(`${sti}.rrdata`, 'utf8')).toBe(fremmedFoer);
+		// ... men xmp-en er skapt fra app-tilstanden (rating 5):
+		const xmp = await readFile(`${sti}.xmp`, 'utf8');
+		expect(xmp).toContain('xmp:Rating="5"');
+		expect(xmp).toContain('xmpDM:pick="0"');
+		dbInstans().prepare('DELETE FROM bilde WHERE fil = ?').run('fremmed.RAF');
 	});
 });

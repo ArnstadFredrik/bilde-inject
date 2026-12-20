@@ -140,6 +140,11 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 	const flag = meta.flag ?? false;
 	let result = xmp;
 
+	// Selvlukkende <rdf:Description …/> (Lightroom-stil for tomme pakker)
+	// foldes ut til et par, ellers har elementbarn (dc:subject osv.) ingen
+	// plass og de senere greinene kaster «ukjent XMP-struktur».
+	result = result.replace(/(<rdf:Description\b[^>]*?)\s*\/>/g, '$1></rdf:Description>');
+
 	if (/xmp:Rating="-?[0-9]"/.test(result)) {
 		result = result.replace(/xmp:Rating="-?[0-9]"/, `xmp:Rating="${rating}"`);
 	} else if (/<xmp:Rating\b[^>]*>\s*-?[0-9]\s*<\/xmp:Rating>/.test(result)) {

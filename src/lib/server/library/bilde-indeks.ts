@@ -401,6 +401,106 @@ export function tømXmpKoVedOppstart(): void {
 	planlegg('xmp-skriv', 0);
 }
 
+// --------------------------------------- oppstartssynk: app-tilstand → sidecarer
+
+function likMeta(
+	a: { rating: number; flag?: boolean; tags: string[] },
+	b: { rating: number; flag: boolean; tags: string[] }
+): boolean {
+	return (
+		a.rating === b.rating &&
+		a.flag === b.flag &&
+		a.tags.length === b.tags.length &&
+		a.tags.every((tag, i) => tag === b.tags[i])
+	);
+}
+
+/**
+ * Synkroniserer sidecarer med app-tilstanden (db) for alle indekserte
+ * bilder: gamle prosjekter (indeksert før .rrdata-støtten) får rrdata
+ * backfillert, og nullstillinger/endringer som bare lå i db får skrevet
+ * både xmp og rrdata. Db vinner over disken — appen er kilden for
+ * rating/flagg/tags, samme modell som indekseringen («db-raden bevares
+ * når filen er uendret»). RapidRAWs egne rrdata-filer og redigeringsdata
+ * røres aldri (skrivRrdata nekter), og alt-urørt hoppes over uten skriv.
+ */
+async function synkSidecarer(): Promise<void> {
+	const db = dbInstans();
+	const rader = db
+		.prepare('SELECT prosjekt, subfolder, fil, rating, flag, tags FROM bilde')
+		.all() as Array<{
+		prosjekt: string;
+		subfolder: string;
+		fil: string;
+		rating: number;
+		flag: number;
+		tags: string;
+	}>;
+	if (rader.length === 0) return;
+	let oppdatert = 0;
+	let hoppetOver = 0;
+	for (const rad of rader) {
+		const [aar, ...navnDeler] = rad.prosjekt.split('/');
+		try {
+			const bildeSti = path.join(
+				prosjektDir(libraryRoot(), Number(aar), navnDeler.join('/')),
+				rad.subfolder,
+				rad.fil
+			);
+			const meta = {
+				rating: rad.rating,
+				flag: rad.flag === 1,
+				tags: JSON.parse(rad.tags) as string[]
+			};
+			const xmp = await readSidecar(bildeSti);
+			const rrdataFinnes = await stat(`${bildeSti}.rrdata`)
+				.then((s) => s.isFile())
+				.catch(() => false);
+			if (xmp && likMeta(xmp, meta)) {
+				// xmp-en stemmer — da skal bare rrdata kunne avvike.
+				const rr = rrdataFinnes ? await readRrdata(bildeSti) : null;
+				if (rr && likMeta(rr, meta)) {
+					hoppetOver += 1;
+					continue;
+				}
+				// skrivRrdata lager/oppdaterer app-egne filer og nekter for
+				// fremmede — xmp-en røres ikke (ingen onødvendig mtime-bump).
+				await skrivRrdata(bildeSti, meta);
+				oppdatert += 1;
+				continue;
+			}
+			// Standard meta og ingen sidecarer på disk = urørt bilde, lag ingenting.
+			if (
+				!xmp &&
+				!rrdataFinnes &&
+				meta.rating === 0 &&
+				!meta.flag &&
+				meta.tags.length === 0
+			) {
+				hoppetOver += 1;
+				continue;
+			}
+			await writeSidecar(bildeSti, meta);
+			await skrivRrdata(bildeSti, meta);
+			oppdatert += 1;
+		} catch (e) {
+			console.error(`meta-synk: feilet for ${rad.prosjekt}/${rad.subfolder}/${rad.fil}`, e);
+		}
+	}
+	jobbLogg('meta-synk', `${oppdatert} sidecarer synkronisert, ${hoppetOver} allerede i sync`);
+}
+
+registrerJobb('meta-synk', synkSidecarer);
+
+/**
+ * Planlegger oppstartssynk av xmp/rrdata mot app-tilstanden. Kjøres med
+ * forsinkelse etter xmp-skriv-tømmingen slik at de to jobbene ikke rivråker
+ * om de samme filene ved oppstart.
+ */
+export function planleggMetaSynk(forsinkelseMs = 0): void {
+	planlegg('meta-synk', forsinkelseMs);
+}
+
 /**
  * Roterer et bilde 90° med/uten klokken og lagrer visningsrotasjonen i db.
  * Rent visningsinnstilling — skrives IKKE til XMP-sidecaren (appen har
