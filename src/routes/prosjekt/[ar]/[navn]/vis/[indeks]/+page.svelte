@@ -49,6 +49,7 @@
 		const neste = indeks + delta;
 		if (neste < 0 || neste >= visible.length) return;
 		indeks = neste;
+		nullstillZoom();
 		oppdaterUrl();
 	}
 
@@ -114,18 +115,103 @@
 	}
 
 	// Sveip: høyre/venstre = neste/forrige. Terskel skiller mot vertikal rulling.
+	// Pinch-zoom: 2 fingre skalerer og panorerer; zoomet bilde panoreres med én
+	// finger, og sveip er deaktivert til zoomen er tilbakestilt.
+	let skala = $state(1);
+	let panX = $state(0);
+	let panY = $state(0);
+	let pinchAktiv = $state(false);
+	let pinchStartAvstand = 0;
+	let pinchStartSkala = 1;
+	let pinchMidtX = 0;
+	let pinchMidtY = 0;
+	let forrigeX = 0;
+	let forrigeY = 0;
+	const zoomet = $derived(skala > 1.01);
+
+	function avstand(t: TouchList): number {
+		const dx = t[0].clientX - t[1].clientX;
+		const dy = t[0].clientY - t[1].clientY;
+		return Math.hypot(dx, dy);
+	}
+
+	function klemPan() {
+		const maksX = ((skala - 1) * innerWidth) / 2;
+		const maksY = ((skala - 1) * innerHeight) / 2;
+		panX = Math.max(-maksX, Math.min(maksX, panX));
+		panY = Math.max(-maksY, Math.min(maksY, panY));
+	}
+
+	function nullstillZoom() {
+		skala = 1;
+		panX = 0;
+		panY = 0;
+		pinchAktiv = false;
+	}
+
+	function iOverlay(target: EventTarget | null): boolean {
+		return target instanceof HTMLElement && !!target.closest('.bunn, .topp');
+	}
+
 	let startXPunkt = 0;
 	let startYPunkt = 0;
 	function touchStart(event: TouchEvent) {
-		startXPunkt = event.touches[0].clientX;
-		startYPunkt = event.touches[0].clientY;
+		if (iOverlay(event.target)) return;
+		if (event.touches.length === 2) {
+			pinchAktiv = true;
+			pinchStartAvstand = avstand(event.touches) || 1;
+			pinchStartSkala = skala;
+			pinchMidtX = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+			pinchMidtY = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+		}
+		forrigeX = event.touches[0].clientX;
+		forrigeY = event.touches[0].clientY;
+		startXPunkt = forrigeX;
+		startYPunkt = forrigeY;
+	}
+	function touchFlytt(event: TouchEvent) {
+		if (iOverlay(event.target)) return;
+		if (pinchAktiv && event.touches.length === 2) {
+			const d = avstand(event.touches) || 1;
+			skala = Math.max(1, Math.min(5, pinchStartSkala * (d / pinchStartAvstand)));
+			const midtX = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+			const midtY = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+			panX += midtX - pinchMidtX;
+			panY += midtY - pinchMidtY;
+			pinchMidtX = midtX;
+			pinchMidtY = midtY;
+			klemPan();
+		} else if (event.touches.length === 1 && zoomet) {
+			// Zoomet: én finger panorerer bildet i stedet for å sveipe
+			const x = event.touches[0].clientX;
+			const y = event.touches[0].clientY;
+			panX += x - forrigeX;
+			panY += y - forrigeY;
+			forrigeX = x;
+			forrigeY = y;
+			klemPan();
+		} else if (event.touches.length === 1) {
+			forrigeX = event.touches[0].clientX;
+			forrigeY = event.touches[0].clientY;
+		}
 	}
 	function touchSlutt(event: TouchEvent) {
+		if (iOverlay(event.target)) return;
+		if (event.touches.length === 0) {
+			const varPinch = pinchAktiv;
+			pinchAktiv = false;
+			if (skala <= 1.01) nullstillZoom();
+			if (varPinch || zoomet) return; // aldri sveip rett etter/under pinch
+		}
+		if (zoomet || pinchAktiv) return;
 		const dx = event.changedTouches[0].clientX - startXPunkt;
 		const dy = event.changedTouches[0].clientY - startYPunkt;
 		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
 			step(dx < 0 ? 1 : -1);
 		}
+	}
+	function dobbeltklikk() {
+		nullstillZoom();
 	}
 </script>
 
@@ -145,10 +231,17 @@
 		<div
 			class="bildeomrade"
 			ontouchstart={touchStart}
+			ontouchmove={touchFlytt}
 			ontouchend={touchSlutt}
+			ontouchcancel={touchSlutt}
+			ondblclick={dobbeltklikk}
 		>
 			{#if previewUrl(current)}
-				<img src={previewUrl(current)!} alt={current.file} />
+				<img
+					src={previewUrl(current)!}
+					alt={current.file}
+					style="transform: translate({panX}px, {panY}px) scale({skala});"
+				/>
 			{:else}
 				<span class="ingen-preview">Ingen preview for {current.file}</span>
 			{/if}
@@ -293,13 +386,17 @@
 		place-items: center;
 		min-height: 0;
 		position: relative;
-		touch-action: pan-y;
+		/* Appen håndterer alle berøringer selv: pinch = zoom, én finger =
+		   sveip/pan — nettleserens egne bevegelser er avslått. */
+		touch-action: none;
+		overflow: hidden;
 	}
 
 	.bildeomrade img {
 		max-width: 100%;
 		max-height: 100%;
 		object-fit: contain;
+		will-change: transform;
 	}
 
 	.ingen-preview {
