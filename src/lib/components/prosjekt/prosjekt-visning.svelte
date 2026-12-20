@@ -203,7 +203,15 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <header class="prosjekt-header">
-	<h1>{navn}</h1>
+	<div class="tittel-rad">
+		<h1>{navn}</h1>
+		<ProsjektPanel
+			ar={String(ar)}
+			navn={navn}
+			beskrivelse={beskrivelse}
+			prosjektTagger={prosjektTagger}
+		/>
+	</div>
 	<p class="hint">{ar} · {images.length} bilder</p>
 </header>
 
@@ -211,15 +219,10 @@
 	<PreviewGenerering ar={String(ar)} navn={navn} manglende={manglendePreviews} />
 {/if}
 
-<ProsjektPanel
-	ar={String(ar)}
-	navn={navn}
-	beskrivelse={beskrivelse}
-	prosjektTagger={prosjektTagger}
-/>
-
 <section class="filter" aria-label="Filtrering">
-<FilterBar bind:minRating bind:flagModus bind:visAvviste />
+<div class="filterbar-fastsitter">
+	<FilterBar bind:minRating bind:flagModus bind:visAvviste />
+</div>
 {#if avvisteCount > 0 || valgteCount > 0}
 	<span class="tellelinje">
 		{#if valgteCount > 0}<span class="valgt-teller">⚑ {valgteCount} valgt</span>{/if}
@@ -389,8 +392,33 @@
 		max-width: 64rem;
 	}
 
+	/* Mobil/touch: filterbaren er fast i bunnen av skjermen */
+	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
+		.filterbar-fastsitter {
+			position: fixed;
+			inset-inline: 0;
+			inset-block-end: 0;
+			z-index: 30;
+			display: flex;
+			justify-content: center;
+			padding: 0.6rem 0.5rem calc(0.6rem + env(safe-area-inset-bottom));
+			background: linear-gradient(to top, var(--ui-background) 55%, transparent);
+		}
+
+		:global(main:has(.prosjekt-header)) {
+			padding-block-end: 5.5rem;
+		}
+	}
+
 	.prosjekt-header {
 		margin-block-end: 1rem;
+	}
+
+	.tittel-rad {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		flex-wrap: wrap;
 	}
 
 	.hint {

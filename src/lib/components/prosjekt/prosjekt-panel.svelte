@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { LoaderCircleIcon, PlusIcon, XIcon } from '@lucide/svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { LoaderCircleIcon, PlusIcon, SlidersHorizontalIcon, XIcon } from '@lucide/svelte';
+	import {
+		Dialog,
+		DialogBackdrop,
+		DialogContent,
+		DialogTitle
+	} from '@ui-sdk/svelte/dialog';
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Input } from '@ui-sdk/svelte/input';
 
@@ -15,6 +22,8 @@
 		prosjektTagger: string[];
 	} = $props();
 
+	let open = $state(false);
+
 	// Props er initialverdier: panelet remountes ved navigasjon til et annet
 	// prosjekt, så det er trygt å kopiere dem inn i lokal tilstand.
 	// svelte-ignore state_referenced_locally
@@ -22,11 +31,11 @@
 	let lagrerBeskrivelse = $state(false);
 	let beskrivelseLagret = $state(false);
 
+	// svelte-ignore state_referenced_locally
+	let tagger = $state([...prosjektTagger]);
 	let nyTag = $state('');
 	let jobberTag = $state('');
 	let tagMelding = $state('');
-	// svelte-ignore state_referenced_locally
-	let tagger = $state([...prosjektTagger]);
 
 	const baseUrl = $derived(`/prosjekt/${ar}/${encodeURIComponent(navn)}`);
 
@@ -45,6 +54,7 @@
 				throw new Error(problem?.message ?? `Lagring feilet (${response.status})`);
 			}
 			beskrivelseLagret = true;
+			void invalidateAll();
 		} finally {
 			lagrerBeskrivelse = false;
 		}
@@ -71,6 +81,8 @@
 				tagger = tagger.filter((t) => t !== tag);
 			}
 			tagMelding = `«${tag}» ${operasjon === 'legg-til' ? 'lagt til på' : 'fjernet fra'} ${data?.oppdatert ?? 0} bilder${data?.feilet ? ` (${data.feilet} feilet)` : ''}.`;
+			// Grid-et og tag-filteret må se de nye taggene.
+			void invalidateAll();
 		} catch (e) {
 			tagMelding = (e as Error).message;
 		} finally {
@@ -79,73 +91,148 @@
 	}
 </script>
 
-<section class="prosjekt-panel" aria-label="Prosjektinnstillinger">
-	<div class="rad">
-		<Input
-			placeholder="Beskrivelse av prosjektet (vises her, lagres i prosjekt.json)"
-			aria-label="Prosjektbeskrivelse"
-			bind:value={beskrivelse}
-		/>
-		<Button type="button" onclick={lagreBeskrivelse} disabled={lagrerBeskrivelse}>
-			{#if lagrerBeskrivelse}<LoaderCircleIcon class="spin" aria-hidden="true" />{:else}Lagre beskrivelse{/if}
-		</Button>
-		{#if beskrivelseLagret}<span class="ok">Lagret</span>{/if}
-	</div>
+<Button
+	class="utloser"
+	aria-label="Prosjektinnstillinger (beskrivelse og tagger)"
+	onclick={() => (open = true)}
+>
+	<SlidersHorizontalIcon aria-hidden="true" />
+</Button>
 
-	<div class="rad">
-		<Input
-			placeholder="Tag som skal på alle bildene"
-			aria-label="Ny prosjekttag"
-			bind:value={nyTag}
-			onkeydown={(e) => {
-				if (e.key === 'Enter') {
-					e.preventDefault();
-					void settTag(nyTag.trim(), 'legg-til');
-				}
-			}}
-		/>
-		<Button type="button" onclick={() => void settTag(nyTag.trim(), 'legg-til')} disabled={jobberTag !== '' || !nyTag.trim()}>
-			<PlusIcon aria-hidden="true" />
-			På alle bilder
-		</Button>
-		{#if tagger.length > 0}
-			<span class="chips">
-				{#each tagger as tag (tag)}
-					<span class="chip">
-						{tag}
-						<button
-							type="button"
-							aria-label={`Fjern ${tag} fra alle bilder`}
-							onclick={() => void settTag(tag, 'fjern')}
-							disabled={jobberTag !== ''}
-						>
-							<XIcon aria-hidden="true" />
-						</button>
-					</span>
-				{/each}
-			</span>
-		{/if}
-	</div>
+<Dialog bind:open>
+	<DialogBackdrop />
+	<DialogContent class="prosjekt-modal" aria-labelledby="prosjekt-modal-tittel">
+		<header class="hode">
+			<DialogTitle class="tittel">Prosjektinnstillinger</DialogTitle>
+			<button type="button" class="lukk" aria-label="Lukk" onclick={() => (open = false)}>
+				<XIcon aria-hidden="true" />
+			</button>
+		</header>
 
-	{#if jobberTag}
-		<p class="status" role="status">
-			<LoaderCircleIcon class="spin" aria-hidden="true" />
-			{jobberTag === nyTag.trim() ? 'Legger taggen på alle bilder …' : `Fjerner «${jobberTag}» fra alle bilder …`}
-		</p>
-	{:else if tagMelding}
-		<p class="status" role="status">{tagMelding}</p>
-	{/if}
-</section>
+		<div class="felt">
+			<span class="leder" id="beskrivelse-leder">Beskrivelse</span>
+			<div class="rad">
+				<Input
+					placeholder="Beskrivelse av prosjektet (lagres i prosjekt.json)"
+					aria-label="Prosjektbeskrivelse"
+					bind:value={beskrivelse}
+				/>
+				<Button type="button" onclick={lagreBeskrivelse} disabled={lagrerBeskrivelse}>
+					{#if lagrerBeskrivelse}<LoaderCircleIcon class="spin" aria-hidden="true" />{:else}Lagre{/if}
+				</Button>
+			</div>
+			{#if beskrivelseLagret}<span class="ok">Lagret</span>{/if}
+		</div>
+
+		<div class="felt">
+			<span class="leder" id="tagger-leder">Tagger for hele prosjektet</span>
+			<div class="rad">
+				<Input
+					placeholder="Tag som skal på alle bildene"
+					aria-label="Ny prosjekttag"
+					bind:value={nyTag}
+					onkeydown={(e) => {
+						if (e.key === 'Enter') {
+							e.preventDefault();
+							void settTag(nyTag.trim(), 'legg-til');
+						}
+					}}
+				/>
+				<Button
+					type="button"
+					onclick={() => void settTag(nyTag.trim(), 'legg-til')}
+					disabled={jobberTag !== '' || !nyTag.trim()}
+				>
+					<PlusIcon aria-hidden="true" />
+					På alle bilder
+				</Button>
+			</div>
+			{#if tagger.length > 0}
+				<span class="chips">
+					{#each tagger as tag (tag)}
+						<span class="chip">
+							{tag}
+							<button
+								type="button"
+								aria-label={`Fjern ${tag} fra alle bilder`}
+								onclick={() => void settTag(tag, 'fjern')}
+								disabled={jobberTag !== ''}
+							>
+								<XIcon aria-hidden="true" />
+							</button>
+						</span>
+					{/each}
+				</span>
+			{/if}
+			{#if jobberTag}
+				<p class="status" role="status">
+					<LoaderCircleIcon class="spin" aria-hidden="true" />
+					{jobberTag === nyTag.trim() ? 'Legger taggen på alle bilder …' : `Fjerner «${jobberTag}» fra alle bilder …`}
+				</p>
+			{:else if tagMelding}
+				<p class="status" role="status">{tagMelding}</p>
+			{/if}
+		</div>
+	</DialogContent>
+</Dialog>
 
 <style>
-	.prosjekt-panel {
+	/* class havner på Buttonens rot via rest-props, derfor :global */
+	:global(button.utloser) {
+		width: 2.25rem;
+		height: 2.25rem;
+		padding: 0;
+	}
+
+	:global(button.utloser svg) {
+		width: 1.1rem;
+		height: 1.1rem;
+	}
+
+	:global([data-slot='dialog-content'].prosjekt-modal) {
+		max-width: 34rem;
+		width: calc(100vw - 2rem);
+	}
+
+	.hode {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+
+	.hode :global([data-slot='dialog-title'].tittel) {
+		font-size: 1.1rem;
+		margin: 0;
+	}
+
+	.lukk {
+		display: inline-flex;
+		margin-inline-start: auto;
+		border: none;
+		background: none;
+		color: inherit;
+		cursor: pointer;
+		padding: 0.25rem;
+		border-radius: 0.375rem;
+	}
+
+	.lukk:hover {
+		background: var(--ui-muted);
+	}
+
+	.lukk :global(svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+
+	.felt {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
-		margin-block-end: 1.25rem;
-		padding: 0.75rem;
-		border: 1px solid var(--ui-border);
-		border-radius: var(--ui-radius);
+		gap: 0.4rem;
+	}
+
+	.leder {
+		font-weight: 600;
 	}
 
 	.rad {
@@ -156,7 +243,7 @@
 	}
 
 	.rad :global([data-slot='input']) {
-		flex: 1 1 18rem;
+		flex: 1 1 14rem;
 	}
 
 	.ok {

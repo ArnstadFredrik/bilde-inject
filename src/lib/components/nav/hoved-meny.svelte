@@ -15,7 +15,11 @@
 	];
 
 	function aktiv(href: string): boolean {
-		return href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+		const sti = page.url.pathname;
+		if (href === '/') return sti === '/';
+		// Prosjekt-detaljsider (/prosjekt/…) hører under «Prosjekter»
+		if (href === '/prosjekter') return sti.startsWith('/prosjekt');
+		return sti.startsWith(href);
 	}
 </script>
 
@@ -66,13 +70,19 @@
 	}
 
 	.meny :global(a.lenke[aria-current='page']) {
-		color: var(--ui-foreground);
-		background: var(--ui-muted);
+		background: var(--ui-primary);
+		color: var(--ui-primary-foreground);
 		font-weight: 600;
 	}
 
 	.meny :global(a.lenke[aria-current='page'] .ikon) {
-		color: var(--ui-primary);
+		color: var(--ui-primary-foreground);
+	}
+
+	.meny :global(a.lenke[aria-current='page']:hover),
+	.meny :global(a.lenke[aria-current='page']:is([data-highlighted], :focus-visible)) {
+		background: var(--ui-primary);
+		color: var(--ui-primary-foreground);
 	}
 
 	.meny :global(.ikon) {
