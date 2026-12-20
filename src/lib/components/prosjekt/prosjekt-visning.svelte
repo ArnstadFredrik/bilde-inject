@@ -106,6 +106,18 @@
 		if (next >= 0 && next < visible.length) viewerIndex = next;
 	}
 
+	// Forhåndshent nabo-bildene i storvisningen så Neste/Forrige er klare
+	$effect(() => {
+		if (!viewerOpen) return;
+		for (const nabo of [visible[viewerIndex + 1], visible[viewerIndex - 1]]) {
+			const url = nabo ? previewUrl(nabo) : null;
+			if (url) {
+				const img = new Image();
+				img.src = url;
+			}
+		}
+	});
+
 	// Lagring: optimistisk oppdatering, tilbakerulling ved feil.
 	let saveError = $state('');
 	let savingCount = $state(0);
@@ -272,7 +284,13 @@
 				>
 					<span class="ramme">
 						{#if previewUrl(image)}
-							<img src={previewUrl(image)!} alt={image.file} loading="lazy" />
+							<!-- De første bildene lastes først (fetchpriority), resten asynkront -->
+							<img
+								src={previewUrl(image)!}
+								alt={image.file}
+								loading={index < 12 ? 'eager' : 'lazy'}
+								fetchpriority={index < 12 ? 'high' : 'auto'}
+							/>
 						{:else}
 							<span class="ingen-preview" aria-hidden="true">Ingen preview</span>
 						{/if}

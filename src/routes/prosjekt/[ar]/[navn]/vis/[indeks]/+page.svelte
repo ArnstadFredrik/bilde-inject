@@ -120,7 +120,9 @@
 		void persist(image, image.rating === -1 ? 0 : -1, image.tags, false);
 	}
 	function toggleBehold(image: LibraryImage) {
-		void persist(image, image.rating === -1 ? 0 : image.rating, image.tags, !image.flag);
+		const setter = !image.flag;
+		void persist(image, image.rating === -1 ? 0 : image.rating, image.tags, setter);
+		return setter;
 	}
 
 	// Sveip: høyre/venstre = neste/forrige. Terskel skiller mot vertikal rulling.
@@ -220,16 +222,21 @@
 		const y = event.changedTouches[0].clientY;
 		const dx = x - startXPunkt;
 		const dy = y - startYPunkt;
-		// Dobbelttrykk på bildet flagger det (som hjerte i sosiale apper)
+		// Dobbelttrykk på bildet flagger det (som hjerte i sosiale apper).
+		// Kandidaten må være et EKTE trykk: total bevegelse under 15 px —
+		// raske sveip registreres aldri som trykk og flagger aldri.
+		const bevegelse = Math.hypot(x - startXPunkt, y - startYPunkt);
 		const naa = Date.now();
-		if (naa - sisteTapTid < 350 && Math.hypot(x - sisteTapX, y - sisteTapY) < 40) {
+		if (bevegelse < 15 && naa - sisteTapTid < 350 && Math.hypot(x - sisteTapX, y - sisteTapY) < 40) {
 			sisteTapTid = 0;
-			if (current) toggleBehold(current);
+			if (current && toggleBehold(current)) visFlaggAnimasjon();
 			return;
 		}
-		sisteTapTid = naa;
-		sisteTapX = x;
-		sisteTapY = y;
+		if (bevegelse < 15) {
+			sisteTapTid = naa;
+			sisteTapX = x;
+			sisteTapY = y;
+		}
 		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
 			step(dx < 0 ? 1 : -1);
 			return;
@@ -239,6 +246,28 @@
 			void tilbake();
 		}
 	}
+
+	// Hjerte-idiomet: flagg-ikonet poper midt på bildet ved dobbelttrykk
+	let flaggAnimasjon = $state(false);
+	let flaggAnimasjonTimer: ReturnType<typeof setTimeout> | undefined;
+	function visFlaggAnimasjon() {
+		flaggAnimasjon = true;
+		clearTimeout(flaggAnimasjonTimer);
+		flaggAnimasjonTimer = setTimeout(() => (flaggAnimasjon = false), 650);
+	}
+
+	// Forhåndshent nabo-bildene så sveip føles umiddelbart
+	$effect(() => {
+		if (!zoomet) {
+			for (const nabo of [visible[indeks + 1], visible[indeks - 1]]) {
+				const url = nabo ? previewUrl(nabo) : null;
+				if (url) {
+					const img = new Image();
+					img.src = url;
+				}
+			}
+		}
+	});
 	function dobbeltklikk() {
 		nullstillZoom();
 	}
@@ -273,6 +302,11 @@
 				/>
 			{:else}
 				<span class="ingen-preview">Ingen preview for {current.file}</span>
+			{/if}
+			{#if flaggAnimasjon}
+				<span class="flagg-burst" aria-hidden="true">
+					<FlagIcon aria-hidden="true" />
+				</span>
 			{/if}
 
 			<nav class="bunn" aria-label="Bildehandlinger">
@@ -430,6 +464,44 @@
 		max-height: 100%;
 		object-fit: contain;
 		will-change: transform;
+	}
+
+	/* Flagg-burst ved dobbelttrykk (hjerte-idiomet) */
+	.flagg-burst {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		pointer-events: none;
+		z-index: 2;
+		animation: burst 0.65s ease-out forwards;
+	}
+
+	.flagg-burst :global(svg) {
+		width: 5rem;
+		height: 5rem;
+		color: light-dark(#15803d, #4ade80);
+		filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.5));
+		fill: currentColor;
+	}
+
+	@keyframes burst {
+		0% {
+			transform: scale(0.4);
+			opacity: 0;
+		}
+		35% {
+			transform: scale(1.25);
+			opacity: 1;
+		}
+		70% {
+			transform: scale(1);
+			opacity: 1;
+		}
+		100% {
+			transform: scale(1.05);
+			opacity: 0;
+		}
 	}
 
 	.ingen-preview {
