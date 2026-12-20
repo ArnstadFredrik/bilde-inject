@@ -49,7 +49,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	if (body.beskrivelse.length > 5000) error(400, 'Beskrivelsen er for lang (maks 5000 tegn)');
 
 	const target = path.join(projectDir, DATA_FILE);
-	const ny = JSON.stringify({ beskrivelse: body.beskrivelse }, null, '\t') + '\n';
+	const ny = JSON.stringify({ beskrivelse: body.beskrivelse }, null, '	') + '\n';
 	const finnes = await stat(target).then((info) => info.isFile()).catch(() => false);
 	// prosjekt.json er appens egen fil: skrives med wx når ny, vanlig
 	// overskriving av vårt eget innhold når den finnes.
@@ -60,7 +60,31 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		await handle.writeFile(ny, 'utf8');
 		await handle.close();
 	}
-	return json({ ok: true, beskrivelse: body.beskrivelse });
+
+	// Skriv beskrivelsen til dc:description i ALLE sidecarer i prosjektet
+	// (rating/tags/flag urørt), så eksterne verktøy ser den også.
+	let oppdatertBilder = 0;
+	for (const subfolder of ['raw', 'bilde'] as const) {
+		const sourceDir = path.join(projectDir, subfolder);
+		for (const file of await readdirSafe(sourceDir)) {
+			const imagePath = path.join(sourceDir, file);
+			const meta = await readSidecar(imagePath);
+			if (!meta) continue; // ingen sidecar — lag ikke sidecar bare for beskrivelsen
+			try {
+				await writeSidecar(imagePath, {
+					rating: meta.rating,
+					tags: meta.tags,
+					flag: meta.flag,
+					beskrivelse: body.beskrivelse
+				});
+				oppdatertBilder += 1;
+			} catch {
+				// Ugyldig sidecar-struktur — hopp over, resten fortsetter.
+			}
+		}
+	}
+
+	return json({ ok: true, beskrivelse: body.beskrivelse, oppdatert: oppdatertBilder });
 };
 
 /** PUT: legger til eller fjerner en tag på ALLE bilder i prosjektet. */

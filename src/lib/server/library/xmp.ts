@@ -6,6 +6,12 @@ export interface ImageMeta {
 	tags: string[];
 	/** Plukkflagg (xmpDM:pick=1) — uavhengig av stjernene. */
 	flag?: boolean;
+	/**
+	 * Prosjektbeskrivelse (dc:description, LangAlt x-default).
+	 * undefined = la eksisterende beskrivelse i sidecaren stå urørt;
+	 * tom streng = fjern den.
+	 */
+	beskrivelse?: string;
 }
 
 /** Normaliserer tags: trimmet, uten tomme. */
@@ -55,13 +61,24 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
    xmp:Rating="${rating}"
    xmp:MetadataDate="${now.toISOString()}"
    xmpDM:pick="${pickForMeta(rating, flag)}">
-   <dc:subject>
+${beskrivelseElement(meta.beskrivelse)}   <dc:subject>
     ${bagXml(meta.tags)}
    </dc:subject>
   </rdf:Description>
  </rdf:RDF>
 </x:xmpmeta>
 <?xpacket end="w"?>
+`;
+}
+
+/** dc:description (LangAlt) for prosjektbeskrivelsen, eller tom streng hvis udefinert. */
+function beskrivelseElement(beskrivelse: string | undefined): string {
+	if (beskrivelse === undefined) return '';
+	return `   <dc:description>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">${escapeXml(beskrivelse)}</rdf:li>
+    </rdf:Alt>
+   </dc:description>
 `;
 }
 
@@ -99,7 +116,12 @@ export async function writeSidecar(imagePath: string, meta: ImageMeta): Promise<
 		if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null;
 		throw error;
 	});
-	const normalized: ImageMeta = { rating, tags: normalizeTags(meta.tags), flag: meta.flag ?? false };
+	const normalized: ImageMeta = {
+		rating,
+		tags: normalizeTags(meta.tags),
+		flag: meta.flag ?? false,
+		beskrivelse: meta.beskrivelse
+	};
 	if (handle) {
 		const template = sidecarTemplate(normalized, new Date());
 		await handle.writeFile(template, 'utf8');
@@ -143,6 +165,29 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 		result = result.replace(/xmp:Rating="-?[0-9]"/, `xmp:Rating="${rating}" xmpDM:pick="${pick}"`);
 	} else if (/<rdf:Description\b[^>]*>/.test(result)) {
 		result = result.replace(/<rdf:Description\b([^>]*?)\/?>/, `<rdf:Description$1 xmpDM:pick="${pick}">`);
+	}
+
+	// Prosjektbeskrivelse (dc:description, LangAlt x-default). undefined =
+	// urørt (per-bilde-beskrivelser fra andre verktøy får leve); tom streng =
+	// fjernes; ellers settes/erstattes den.
+	if (meta.beskrivelse !== undefined) {
+		if (meta.beskrivelse === '') {
+			// Fjern både element- og attributtform
+			result = result.replace(/\s*<dc:description>[\s\S]*?<\/dc:description>/, '');
+			result = result.replace(/\s*dc:description="[^"]*"/, '');
+		} else {
+			const element = beskrivelseElement(meta.beskrivelse).trimEnd();
+			if (/<dc:description>[\s\S]*?<\/dc:description>/.test(result)) {
+				result = result.replace(/<dc:description>[\s\S]*?<\/dc:description>/, element);
+			} else if (/\sdc:description="[^"]*"/.test(result)) {
+				result = result.replace(/\sdc:description="[^"]*"/, '');
+				result = result.replace(/(<rdf:Description\b[^>]*>)/, `$1\n${element}`);
+			} else if (/<dc:subject>/.test(result)) {
+				result = result.replace(/<dc:subject>/, `${element}\n   <dc:subject>`);
+			} else if (/<\/rdf:Description>/.test(result)) {
+				result = result.replace(/<\/rdf:Description>/, `${element}\n  </rdf:Description>`);
+			}
+		}
 	}
 
 	// Navnerommet MÅ være deklarert på rdf:Description, ellers er attributtet

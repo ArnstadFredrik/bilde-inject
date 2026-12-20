@@ -29,7 +29,7 @@
 	// svelte-ignore state_referenced_locally
 	let beskrivelse = $state(initialBeskrivelse);
 	let lagrerBeskrivelse = $state(false);
-	let beskrivelseLagret = $state(false);
+	let beskrivelseMelding = $state('');
 
 	// svelte-ignore state_referenced_locally
 	let tagger = $state([...prosjektTagger]);
@@ -42,19 +42,23 @@
 	async function lagreBeskrivelse() {
 		if (lagrerBeskrivelse) return;
 		lagrerBeskrivelse = true;
-		beskrivelseLagret = false;
+		beskrivelseMelding = '';
 		try {
 			const response = await fetch(`${baseUrl}/prosjektdata`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ beskrivelse })
 			});
+			const data = (await response.json().catch(() => null)) as
+				| { message?: string; oppdatert?: number }
+				| null;
 			if (!response.ok) {
-				const problem = (await response.json().catch(() => null)) as { message?: string } | null;
-				throw new Error(problem?.message ?? `Lagring feilet (${response.status})`);
+				throw new Error(data?.message ?? `Lagring feilet (${response.status})`);
 			}
-			beskrivelseLagret = true;
+			beskrivelseMelding = `Beskrivelse skrevet til ${data?.oppdatert ?? 0} bilder (dc:description).`;
 			void invalidateAll();
+		} catch (e) {
+			beskrivelseMelding = (e as Error).message;
 		} finally {
 			lagrerBeskrivelse = false;
 		}
@@ -121,7 +125,7 @@
 					{#if lagrerBeskrivelse}<LoaderCircleIcon class="spin" aria-hidden="true" />{:else}Lagre{/if}
 				</Button>
 			</div>
-			{#if beskrivelseLagret}<span class="ok">Lagret</span>{/if}
+			{#if beskrivelseMelding}<span class="status">{beskrivelseMelding}</span>{/if}
 		</div>
 
 		<div class="felt">
@@ -246,9 +250,16 @@
 		flex: 1 1 14rem;
 	}
 
-	.ok {
-		color: light-dark(#15803d, #4ade80);
+	.status {
+		margin: 0;
 		font-size: 0.85rem;
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+	}
+
+	.status:last-child {
+		color: light-dark(#15803d, #4ade80);
 	}
 
 	.chips {

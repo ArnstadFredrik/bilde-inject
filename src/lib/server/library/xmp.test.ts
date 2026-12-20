@@ -138,6 +138,60 @@ describe('xmp-sidecar', () => {
 		expect(lest).toBe('1');
 	});
 
+	it('skriver og fjerner prosjektbeskrivelsen i dc:description (LangAlt x-default)', async () => {
+		const image = await makeImage('beskrivelse.jpg');
+		await writeSidecar(image, { rating: 2, tags: ['jul'], beskrivelse: 'Julekortbilder 2026 — utvalg' });
+		let content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toContain('<dc:description>');
+		expect(content).toContain('xml:lang="x-default"');
+		expect(content).toContain('Julekortbilder 2026 — utvalg');
+		expect(content).toMatch(/xmp:Rating="2"/);
+		expect(content).toMatch(/<rdf:li>jul<\/rdf:li>/);
+
+		// Gyldig XML og lesbar for exiftool
+		const { execFileSync } = await import('node:child_process');
+		const lest = execFileSync('exiftool', ['-s3', '-XMP-dc:Description', sidecarPath(image)]).toString().trim();
+		expect(lest).toContain('Julekortbilder 2026');
+
+		// undefined beskrivelse = urørt
+		await writeSidecar(image, { rating: 3, tags: ['jul'] });
+		content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toContain('Julekortbilder 2026 — utvalg');
+		expect(content).toMatch(/xmp:Rating="3"/);
+
+		// tom streng = fjernet
+		await writeSidecar(image, { rating: 3, tags: ['jul'], beskrivelse: '' });
+		content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).not.toContain('<dc:description>');
+		expect(content).not.toContain('dc:description=');
+		expect(content).toMatch(/xmp:Rating="3"/);
+	});
+
+	it('erstatter attributtdc:description (kortform) med elementform', async () => {
+		const image = await makeImage('kortform.jpg');
+		const kortform = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+   dc:description="Gammel kortform"
+   xmp:Rating="1">
+   <dc:subject>
+    <rdf:Bag/>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+		await writeFile(sidecarPath(image), kortform, 'utf8');
+		await writeSidecar(image, { rating: 1, tags: [], beskrivelse: 'Ny beskrivelse' });
+		const content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).not.toContain('Gammel kortform');
+		expect(content.match(/<dc:description>/g)).toHaveLength(1);
+		expect(content).toContain('Ny beskrivelse');
+	});
+
 	it('oppdaterer pick-attributten i en RapidRAW-sidecar uten å ødelegge strukturen', async () => {
 		const image = await makeImage('rapidraw.jpg');
 		const rapidrawXmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
