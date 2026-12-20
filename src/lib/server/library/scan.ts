@@ -6,7 +6,6 @@ import { readRrdata } from './rrdata';
 import { erEkskludert, hentEkskluderMatchere } from './settings';
 import { classify } from './paths';
 import { PREVIEW_DIR } from './preview';
-
 export interface ProjectSummary {
 	year: number;
 	name: string;
@@ -64,12 +63,32 @@ export function erSidecarFil(navn: string): boolean {
 }
 
 async function countImages(projectDir: string): Promise<number> {
-	let count = 0;
-	for (const subfolder of ['raw', 'bilde'] as const) {
-		const entries = await readdir(path.join(projectDir, subfolder), { withFileTypes: true }).catch(() => []);
-		count += entries.filter((entry) => entry.isFile() && !erSidecarFil(entry.name)).length;
+	// Samme rekursive regler som skanningen (scan.ts): hele prosjektmappen,
+	// ekskludert .preview/skjulte mapper, sidecarer og ekskluderingslisten.
+	const ekskluder = await hentEkskluderMatchere();
+
+	async function samle(dir: string, relDir: string): Promise<number> {
+		let antall = 0;
+		const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+		for (const entry of entries) {
+			if (entry.isDirectory()) {
+				if (entry.name.startsWith('.') || entry.name === PREVIEW_DIR) continue;
+				if (erEkskludert(entry.name, ekskluder)) continue;
+				antall += await samle(path.join(dir, entry.name), relDir ? `${relDir}/${entry.name}` : entry.name);
+			} else if (
+				entry.isFile() &&
+				!entry.name.startsWith('.') &&
+				!erSidecarFil(entry.name) &&
+				!erEkskludert(entry.name, ekskluder) &&
+				classify(entry.name) !== 'other'
+			) {
+				antall += 1;
+			}
+		}
+		return antall;
 	}
-	return count;
+
+	return samle(projectDir, '');
 }
 
 export async function scanProject(root: string, year: number, name: string): Promise<ProjectDetail> {
