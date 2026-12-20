@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -146,12 +146,23 @@ describe('bilde-indeks', () => {
 		const innhold = JSON.parse(await import('node:fs/promises').then((fs) => fs.readFile(avvisSti, 'utf8')));
 		expect(innhold.flag).toBe('reject');
 		expect(innhold.rating).toBe(0);
-		// eksisterende .rrdata røres aldri (wx)
-		const foer = await import('node:fs/promises').then((fs) => fs.readFile(sti + '.rrdata', 'utf8'));
+		// eksisterende .rrdata med app-stempel og tomme adjustments oppdateres
 		const ok = await skrivRrdata(sti, { rating: 1, flag: false, tags: [] });
-		expect(ok).toBeNull();
-		const etter = await import('node:fs/promises').then((fs) => fs.readFile(sti + '.rrdata', 'utf8'));
-		expect(etter).toBe(foer);
+		expect(ok).toBe(sti + '.rrdata');
+		lest = await readRrdata(sti);
+		expect(lest).toEqual({ rating: 1, flag: false, tags: [] });
+		// RapidRAWs egen fil (uten stempel, med adjustments) røres aldri
+		const fremmedSti = path.join(rot, '2026/Testprosjekt/raw/fremmed.RAF');
+		await writeFile(fremmedSti, 'rawdata');
+		await writeFile(
+			fremmedSti + '.rrdata',
+			JSON.stringify({ version: 1, rating: 5, flag: 'pick', tags: [], adjustments: { eksponering: -0.3 } })
+		);
+		const ok2 = await skrivRrdata(fremmedSti, { rating: 1, flag: false, tags: [] });
+		expect(ok2).toBeNull();
+		const fremmed = JSON.parse(await readFile(fremmedSti + '.rrdata', 'utf8'));
+		expect(fremmed.rating).toBe(5);
+		expect(fremmed.adjustments).toEqual({ eksponering: -0.3 });
 	});
 
 	it('initDb oppretter alle tabeller', () => {

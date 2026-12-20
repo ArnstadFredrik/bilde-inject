@@ -1,4 +1,4 @@
-import { open, readFile } from 'node:fs/promises';
+import { open, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { clampRating, type ImageMeta } from './xmp';
 
@@ -32,12 +32,28 @@ export async function readRrdata(imagePath: string): Promise<ImageMeta | null> {
 	}
 }
 
+/** Felt som merker .rrdata-filer appen har skrevet (RapidRAW ignorerer ukjente felt). */
+const STEMPEL = 'bilde-inject';
+
+interface RrdataInnhold {
+	version?: number;
+	rating?: number;
+	flag?: string | null;
+	tags?: unknown;
+	adjustments?: Record<string, unknown>;
+	exif?: Record<string, unknown>;
+	kilde?: string;
+}
+
 /**
  * Skriver RapidRAWs .rrdata-sidecar ved siden av bildet slik at rating/flagg
- * fra appen synker i RapidRAW. Eksisterende .rrdata røres ALDRI (wx) — den kan
- * inneholde RapidRAWs redigeringsdata, og den som eier den er RapidRAW selv:
- * brukerens rating i slike tilfeller lever videre i XMP-sidecaren.
- * Kollisjon får unikt suffiks (samme regel som XMP-sidecaren).
+ * fra appen synker i RapidRAW.
+ *
+ * Eksisterende .rrdata oppdateres KUN når appen selv har skrevet den (stempel)
+ * og RapidRAW ikke har lagt redigeringsdata i den (tomme adjustments) — da er
+ * det appens egen fil, og rating/flagg/tags oppdateres kirurgisk som i XMP-en.
+ * RapidRAWs egne filer (uten stempel eller med adjustments) røres aldri.
+ * Nye filer skrives med wx; kollisjon får unikt suffiks.
  */
 export async function skrivRrdata(imagePath: string, meta: ImageMeta): Promise<string | null> {
 	const rating = clampRating(meta.rating);
@@ -49,25 +65,38 @@ export async function skrivRrdata(imagePath: string, meta: ImageMeta): Promise<s
 		flag,
 		tags: Array.isArray(meta.tags) ? meta.tags : [],
 		adjustments: {},
-		exif: {}
+		exif: {},
+		kilde: STEMPEL
 	};
 
-	let target = `${imagePath}.rrdata`;
-	const handle = await open(target, 'wx').catch(async (error) => {
+	const target = `${imagePath}.rrdata`;
+	const eksisterende = await readFile(target, 'utf8').catch(() => null);
+	if (eksisterende !== null) {
+		// Finnes fra før: oppdater kun appens egne, urørte filer.
+		let gammel: RrdataInnhold;
+		try {
+			gammel = JSON.parse(eksisterende) as RrdataInnhold;
+		} catch {
+			return null; // Ugyldig JSON — ikke rør en fremmed fil.
+		}
+		const appensEgen = gammel.kilde === STEMPEL;
+		const urort = !gammel.adjustments || Object.keys(gammel.adjustments).length === 0;
+		if (!appensEgen || !urort) return null;
+		const oppdatert = JSON.stringify(
+			{ ...gammel, rating: data.rating, flag: data.flag, tags: data.tags, kilde: STEMPEL },
+			null,
+			2
+		);
+		await writeFile(target, oppdatert, 'utf8');
+		return target;
+	}
+
+	const handle = await open(target, 'wx').catch((error) => {
 		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-		// Finnes fra før (RapidRAWs redigeringsdata) — aldri rør. XMP har ratingen.
 		return null;
 	});
 	if (!handle) return null;
-	try {
-		await handle.writeFile(JSON.stringify(data, null, 2), 'utf8');
-	} catch {
-		// Navnekollisjon i øyeblikket mellom wx og skriv — unikt suffiks.
-		target = `${imagePath}-${crypto.randomUUID()}.rrdata`;
-		const ny = await open(target, 'wx');
-		await ny.writeFile(JSON.stringify(data, null, 2), 'utf8');
-		await ny.close();
-	}
+	await handle.writeFile(JSON.stringify(data, null, 2), 'utf8');
 	await handle.close();
 	return target;
 }
