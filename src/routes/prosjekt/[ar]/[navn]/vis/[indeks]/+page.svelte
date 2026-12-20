@@ -10,8 +10,8 @@
 
 	// Filtrer-parametre fra prosjekt-siden (query) — samme semantikk der.
 	let minRating = $state(0);
-	let visAvviste = $state(true);
-	let visValgte = $state(true);
+	let visAvviste = $state(false);
+	let flagModus = $state<'alle' | 'flagget' | 'uflagget'>('alle');
 	let tagFilter = $state<string[]>([]);
 	// Indeks i den filtrerte lista.
 	let indeks = $state(0);
@@ -21,8 +21,9 @@
 		if (initialisert) return;
 		const q = new URLSearchParams(location.search);
 		minRating = Number(q.get('min') ?? 0) || 0;
-		visAvviste = q.get('av') !== '0';
-		visValgte = q.get('va') !== '0';
+		const fm = q.get('fm');
+		flagModus = fm === 'flagget' || fm === 'uflagget' ? fm : 'alle';
+		visAvviste = q.get('av') === '1';
 		tagFilter = (q.get('tags') ?? '').split(',').filter(Boolean);
 		const sti = location.pathname.split('/').filter(Boolean);
 		indeks = Number(sti.at(-1)) || 0;
@@ -39,7 +40,8 @@
 		images.filter((image) => {
 			if (image.rating === -1) return visAvviste && tagFilter.every((tag) => image.tags.includes(tag));
 			if (image.rating < minRating) return false;
-			if (image.flag && !visValgte) return false;
+			if (flagModus === 'flagget' && !image.flag) return false;
+			if (flagModus === 'uflagget' && image.flag) return false;
 			return tagFilter.every((tag) => image.tags.includes(tag));
 		})
 	);
@@ -61,8 +63,8 @@
 	function queryStreng(): string {
 		const q = new URLSearchParams();
 		if (minRating) q.set('min', String(minRating));
-		if (!visAvviste) q.set('av', '0');
-		if (!visValgte) q.set('va', '0');
+		if (flagModus !== 'alle') q.set('fm', flagModus);
+		if (visAvviste) q.set('av', '1');
 		if (tagFilter.length) q.set('tags', tagFilter.join(','));
 		const s = q.toString();
 		return s ? `?${s}` : '';

@@ -14,6 +14,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
+	import FilterBar from '#lib/components/prosjekt/filterbar.svelte';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
 	import type { PageProps } from './$types';
@@ -27,12 +28,13 @@
 		images = data.images;
 	});
 
-	// Filtrering: visning av avviste/valgte og minimums-stjerner. «Valgt» er
-	// nå plukkflagget (uavhengig av stjernene).
+	// Filtrering a la RapidRAW-filterbaren: stjerner = N og opp, flagg/flagg-av
+	// velger på plukkflagget, avvis-bryteren viser kun avviste. Ingen valg =
+	// alle bilder (unntatt avviste — de vises kun med avvis-bryteren).
 	let minRating = $state(0);
 	let tagFilter = $state<string[]>([]);
-	let visAvviste = $state(true);
-	let visValgte = $state(true);
+	let flagModus = $state<'alle' | 'flagget' | 'uflagget'>('alle');
+	let visAvviste = $state(false);
 
 	const allTags = $derived(
 		[...new Set(images.flatMap((image) => image.tags))].sort((a, b) => a.localeCompare(b, 'nb'))
@@ -43,8 +45,11 @@
 	const visible = $derived(
 		images.filter((image) => {
 			if (image.rating === -1) return visAvviste && tagFilter.every((tag) => image.tags.includes(tag));
+			// Avvis-bryteren viser KUN avviste bilder
+			if (visAvviste) return false;
 			if (image.rating < minRating) return false;
-			if (image.flag && !visValgte) return false;
+			if (flagModus === 'flagget' && !image.flag) return false;
+			if (flagModus === 'uflagget' && image.flag) return false;
 			return tagFilter.every((tag) => image.tags.includes(tag));
 		})
 	);
@@ -74,8 +79,8 @@
 		if (erTouch) {
 			const q = new URLSearchParams();
 			if (minRating) q.set('min', String(minRating));
-			if (!visAvviste) q.set('av', '0');
-			if (!visValgte) q.set('va', '0');
+			if (flagModus !== 'alle') q.set('fm', flagModus);
+			if (visAvviste) q.set('av', '1');
 			if (tagFilter.length) q.set('tags', tagFilter.join(','));
 			const qs = q.toString();
 			void goto(
@@ -203,31 +208,13 @@
 />
 
 <section class="filter" aria-label="Filtrering">
-	<label class="filter-rating">
-		Min. stjerner
-		<select bind:value={minRating}>
-			<option value={0}>Alle</option>
-			<option value={1}>1★ og opp</option>
-			<option value={2}>2★ og opp</option>
-			<option value={3}>3★ og opp</option>
-			<option value={4}>4★ og opp</option>
-			<option value={5}>5★</option>
-		</select>
-	</label>
-	<label class="filter-bryter">
-		<input type="checkbox" bind:checked={visValgte} />
-		Vis valgte
-	</label>
-	<label class="filter-bryter">
-		<input type="checkbox" bind:checked={visAvviste} />
-		Vis avviste
-	</label>
-	{#if avvisteCount > 0 || valgteCount > 0}
-		<span class="tellelinje">
-			{#if valgteCount > 0}<span class="valgt-teller">⚑ {valgteCount} valgt</span>{/if}
-			{#if avvisteCount > 0}<span class="avvist-teller">✗ {avvisteCount} avvist</span>{/if}
-		</span>
-	{/if}
+<FilterBar bind:minRating bind:flagModus bind:visAvviste />
+{#if avvisteCount > 0 || valgteCount > 0}
+	<span class="tellelinje">
+		{#if valgteCount > 0}<span class="valgt-teller">⚑ {valgteCount} valgt</span>{/if}
+		{#if avvisteCount > 0}<span class="avvist-teller">✗ {avvisteCount} avvist</span>{/if}
+	</span>
+{/if}
 	<div class="filter-tags" role="group" aria-label="Filtrer på tagger">
 		{#each allTags as tag (tag)}
 			<button
@@ -411,26 +398,10 @@
 		margin-block-end: 1.25rem;
 	}
 
-	.filter-rating {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		white-space: nowrap;
-	}
-
 	.tellelinje {
 		display: flex;
 		gap: 0.75rem;
 		font-size: 0.85rem;
-	}
-
-	.filter-bryter {
-		display: inline-flex;
-		gap: 0.4rem;
-		align-items: center;
-		font-size: 0.9rem;
-		white-space: nowrap;
-		cursor: pointer;
 	}
 
 	.valgt-teller {
