@@ -545,17 +545,24 @@
 
 	.galleri {
 		list-style: none;
-		margin: 0;
+		margin-inline: auto;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
 		gap: 1rem;
+		/* Grid-et er en sentrert blokk — ikke strukket kant-til-kant */
+		max-width: 72rem;
+		justify-content: center;
+	}
+
+	.kort {
+		min-width: 0;
 	}
 
 	/* Mobil/touch: større fliser (færre kolonner) og litt tettere rutenett */
 	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
 		.galleri {
-			grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+			grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
 			gap: 0.75rem;
 		}
 
