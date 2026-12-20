@@ -6,21 +6,43 @@
 		aar,
 		antall,
 		tvungenApen = false,
+		defaultApen = false,
 		children
 	}: {
 		aar: number;
 		antall: number;
 		/** Søk aktivt: folden tvinges åpen slik treffene er synlige. */
 		tvungenApen?: boolean;
+		/** Nyeste år åpnes som standard. */
+		defaultApen?: boolean;
 		children: Snippet;
 	} = $props();
 
 	let apen = $state(false);
 
+	// Fold-tilstanden gjenopprettes ved retur til prosjektoversikten
+	// (sessionStorage pr år); mangler lagret verdi brukes defaultApen og
+	// den lagres, så ALLE folds har state ved retur.
+	const foldNokkel = $derived(`prosjekter-fold-${aar}`);
+	$effect(() => {
+		const lagret = sessionStorage.getItem(foldNokkel);
+		if (lagret !== null) {
+			apen = lagret === '1';
+		} else {
+			apen = defaultApen;
+			sessionStorage.setItem(foldNokkel, apen ? '1' : '0');
+		}
+	});
+
 	// Søk tvinger folden åpen; når søket fjernes beholder brukeren valget.
 	$effect(() => {
 		if (tvungenApen) apen = true;
 	});
+
+	function toggle() {
+		apen = !apen;
+		sessionStorage.setItem(foldNokkel, apen ? '1' : '0');
+	}
 
 	const panelId = $derived(`ars-panel-${aar}`);
 </script>
@@ -31,7 +53,7 @@
 		class="tigger"
 		aria-expanded={apen}
 		aria-controls={panelId}
-		onclick={() => (apen = !apen)}
+		onclick={toggle}
 	>
 		<span class="aar">{aar}</span>
 		<span class="antall">{antall} {antall === 1 ? 'prosjekt' : 'prosjekter'}</span>

@@ -1,20 +1,9 @@
 <script lang="ts">
-	import { UploadIcon, XIcon } from '@lucide/svelte';
+	import { UploadIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
-	import {
-		FileInput,
-		FileInputDropzone,
-		FileInputItem,
-		FileInputItemRemove,
-		FileInputList,
-		FileInputTrigger,
-		formatFileSize
-	} from '@ui-sdk/svelte/file-input';
+	import { FileInput, FileInputDropzone, FileInputTrigger } from '@ui-sdk/svelte/file-input';
 	import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/svelte/field';
 	import { Input } from '@ui-sdk/svelte/input';
-	import ImportJobbPanel from '#lib/components/import/import-jobb-panel.svelte';
-	import StatusIkon from '#lib/components/status/status-ikon.svelte';
-	import { STATUS_TEKST } from '#lib/components/status/status-tekst';
 	import { hentImportJobb, startImport } from '#lib/client/importjobb.svelte';
 
 	const RAW_AND_IMAGES = ['.raf', '.cr3', '.cr2', '.nef', '.arw', '.dng', '.rw2', '.orf', 'image/*'];
@@ -25,18 +14,17 @@
 
 	const jobb = $derived(hentImportJobb());
 	const underveis = $derived(!!jobb?.busy);
-	const totalSize = $derived(files.reduce((sum, file) => sum + file.size, 0));
 
-	function radFor(navn: string) {
-		return jobb?.fremdrift[navn];
-	}
+	// Drag-tilstand: dragenter/dragleave med teller (nested elements), slik at
+	// dropsonen lyser mens filer holdes over den — brukerens intensjon er tydelig.
+	let dragNiva = $state(0);
+	const drarOver = $derived(dragNiva > 0);
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (underveis || files.length === 0 || !projectName.trim()) return;
 		serverError = '';
-		// Blir på siden: fillisten oppdateres med status per bilde underveis,
-		// og draweren følger med på andre sider.
+		// Blir på siden: draweren viser status per bilde og følger med på andre sider.
 		startImport(files, projectName.trim());
 	}
 </script>
@@ -72,61 +60,92 @@
 
 	<Field name="filer">
 		<FieldLabel>Bilder</FieldLabel>
-		<FileInput multiple accept={RAW_AND_IMAGES} bind:value={files} disabled={underveis}>
-			<FileInputDropzone>
-				<UploadIcon aria-hidden="true" />
-				<p>Dra og slipp RAW og bilder her — eller velg fra disk.</p>
-				<FileInputTrigger>Velg filer</FileInputTrigger>
-			</FileInputDropzone>
-			<FileInputList aria-label="Filer som skal importeres">
-				<FileInputItem>
-					{#snippet children({ file })}
-						<StatusIkon fremdrift={radFor(file.name)} busy={underveis} />
-						<span>{file.name}</span>
-						<span data-slot="hint">
-							{#if radFor(file.name)?.detalj}
-								{radFor(file.name)!.detalj}
-							{:else}
-								{formatFileSize(file.size)}
-							{/if}
-						</span>
-						{#if radFor(file.name)}
-							<span class="status" data-status={radFor(file.name)!.status}>
-								{STATUS_TEKST[radFor(file.name)!.status]}
-							</span>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
+		<div
+			class="dropwrapper {drarOver ? 'drar-over' : ''}"
+			ondragenter={() => (dragNiva += 1)}
+			ondragleave={() => (dragNiva = Math.max(0, dragNiva - 1))}
+			ondragover={(e) => e.preventDefault()}
+			ondrop={() => (dragNiva = 0)}
+		>
+			<FileInput multiple accept={RAW_AND_IMAGES} bind:value={files} disabled={underveis}>
+				<FileInputDropzone>
+					<UploadIcon class="drop-ikon" aria-hidden="true" />
+					<p>Dra og slipp RAW og bilder her — eller velg fra disk.</p>
+					<p class="drop-hint">
+						{#if drarOver}
+							Slipp for å legge til
+						{:else if files.length > 0}
+							{files.length} {files.length === 1 ? 'fil' : 'filer'} valgt — statusen vises i
+							import-panelet nede i hjørnet
+						{:else}
+							Fillisten og statusen vises i import-panelet når du starter
 						{/if}
-						{#if radFor(file.name)?.status === 'opplaster' && typeof radFor(file.name)!.opplastet === 'number'}
-							<span
-								class="opplastingsbar"
-								role="progressbar"
-								aria-valuenow={radFor(file.name)!.opplastet}
-								aria-valuemin="0"
-								aria-valuemax="100"
-								aria-label={`Laster opp ${file.name}`}
-							>
-								<span class="fyll" style="width: {radFor(file.name)!.opplastet}%"></span>
-							</span>
-							<span class="prosent">{radFor(file.name)!.opplastet} %</span>
-						{/if}
-						<FileInputItemRemove>
-							<XIcon aria-hidden="true" />
-						</FileInputItemRemove>
-					{/snippet}
-				</FileInputItem>
-			</FileInputList>
-		</FileInput>
-		{#if files.length > 0 && !underveis}
-			<FieldDescription
-				>{files.length} {files.length === 1 ? 'fil' : 'filer'}, {formatFileSize(totalSize)} klare for
-				import. Importen kjører i bakgrunnen — du kan navigere mens den pågår.</FieldDescription
-			>
-		{/if}
+					</p>
+					<FileInputTrigger>Velg filer</FileInputTrigger>
+				</FileInputDropzone>
+			</FileInput>
+		</div>
 	</Field>
 </form>
 
-<ImportJobbPanel />
-
 <style>
+	.dropwrapper {
+		width: 100%;
+	}
+
+	/* Dropsonen dekker hele main-bredde og svarer på drag */
+	.dropwrapper :global([data-slot='file-input']) {
+		max-width: none;
+	}
+
+	.dropwrapper :global([data-slot='file-input-dropzone']) {
+		width: 100%;
+		min-height: 14rem;
+		justify-content: center;
+		transition:
+			border-color 0.15s ease,
+			background 0.15s ease,
+			transform 0.15s ease;
+	}
+
+	.dropwrapper :global(.drop-ikon) {
+		width: 2.5rem;
+		height: 2.5rem;
+		opacity: 0.6;
+		transition: transform 0.2s ease;
+	}
+
+	.drop-hint {
+		font-size: 0.85rem;
+		opacity: 0.8;
+		margin: 0;
+	}
+
+	.dropwrapper.drar-over :global([data-slot='file-input-dropzone']) {
+		border-color: var(--ui-primary);
+		border-style: solid;
+		background: color-mix(in srgb, var(--ui-primary) 8%, transparent);
+		transform: scale(1.01);
+	}
+
+	.dropwrapper.drar-over :global(.drop-ikon) {
+		opacity: 1;
+		color: var(--ui-primary);
+		transform: translateY(-0.3rem) scale(1.15);
+		animation: svae 1.2s ease-in-out infinite;
+	}
+
+	@keyframes svae {
+		0%,
+		100% {
+			transform: translateY(-0.3rem) scale(1.15);
+		}
+		50% {
+			transform: translateY(-0.55rem) scale(1.15);
+		}
+	}
+
 	.rad-rad {
 		display: flex;
 		gap: 1rem;
@@ -140,28 +159,5 @@
 
 	.handlinger {
 		flex: none;
-	}
-
-	.opplastingsbar {
-		flex: 1 1 100%;
-		height: 0.3rem;
-		border-radius: 999px;
-		background: var(--ui-muted);
-		overflow: hidden;
-		display: block;
-	}
-
-	.opplastingsbar .fyll {
-		display: block;
-		height: 100%;
-		background: var(--ui-primary);
-		transition: width 0.2s ease;
-	}
-
-	.prosent {
-		font-size: 0.75rem;
-		opacity: 0.7;
-		margin-inline-start: auto;
-		font-variant-numeric: tabular-nums;
 	}
 </style>

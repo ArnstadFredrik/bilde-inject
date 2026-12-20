@@ -1,16 +1,15 @@
 <script lang="ts">
-	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { LoaderCircleIcon, ChevronUpIcon, ChevronDownIcon, XIcon } from '@lucide/svelte';
+	import { Button } from '@ui-sdk/svelte/button';
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
 	import StatusListe from '#lib/components/status/status-liste.svelte';
 	import AarValg from '#lib/components/import/aar-valg.svelte';
 	import { avsluttImportJobb, hentImportJobb, startFullforing, avbrytImport } from '#lib/client/importjobb.svelte';
 
 	const jobb = $derived(hentImportJobb());
-	// Import-siden viser status i fillisten; draweren gjelder de andre sidene.
-	const vis = $derived(
-		!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil) && page.url.pathname !== '/'
-	);
+	// Draweren er eneste sted fillisten bor — vises på alle sider, også import.
+	const vis = $derived(!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil));
 	let minimer = $state(false);
 
 	// Totalfremdrift per fase: staging teller stagete filer, fullføring teller
@@ -53,12 +52,22 @@
 		{/if}
 
 		{#if !jobb.busy && jobb.resultat}
-			<p class="resultat">
-				{jobb.resultat.lagretAntall} bilder lagret i
-				<a href="/prosjekt/{jobb.resultat.aar}/{encodeURIComponent(jobb.resultat.prosjekt)}"
-					>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
+			<div class="resultat-rad">
+				<p class="resultat">
+					{jobb.resultat.lagretAntall} bilder lagret i
+					<a href="/prosjekt/{jobb.resultat.aar}/{encodeURIComponent(jobb.resultat.prosjekt)}"
+						>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
+					>
+				</p>
+				<!-- Prosjektmappen er klar: rett inn i utvelgelsen -->
+				<Button
+					type="button"
+					onclick={() =>
+						goto(`/prosjekt/${jobb.resultat!.aar}/${encodeURIComponent(jobb.resultat!.prosjekt)}`)}
 				>
-			</p>
+					Vis prosjekt
+				</Button>
+			</div>
 		{/if}
 	{/snippet}
 
@@ -249,6 +258,17 @@
 	.feil {
 		margin: 0;
 		color: light-dark(#b91c1c, #f87171);
+	}
+
+	.resultat-rad {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+
+	.resultat-rad .resultat {
+		flex: 1 1 8rem;
 	}
 
 	.resultat {

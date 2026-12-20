@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import { SearchIcon } from '@lucide/svelte';
@@ -44,6 +45,29 @@
 	});
 
 	const sokAktiv = $derived(sokt.length > 0);
+
+	/**
+	 * Retur-tilstand: når brukeren navigerer inn i et prosjekt lagres
+	 * scroll-plasseringen; ved retur gjenopprettes den slik at prosjektet
+	 * man kom fra står der det var. Fold-tilstand bor i ars-gruppe
+	 * (sessionStorage) og gjenopprettes av komponenten selv.
+	 */
+	beforeNavigate((nav) => {
+		sessionStorage.setItem('prosjekter-scroll', String(window.scrollY));
+		sessionStorage.setItem(
+			'prosjekter-tilbake',
+			nav.to?.url.pathname.startsWith('/prosjekt/') ? '1' : '0'
+		);
+	});
+
+	$effect(() => {
+		if (sessionStorage.getItem('prosjekter-tilbake') !== '1') return;
+		sessionStorage.removeItem('prosjekter-tilbake');
+		// Layout-høyden er stabil (kortene har aspect-ratio), så scroll kan
+		// gjenopprettes umiddelbart — rAF sikrer at foldene har rukket å åpne.
+		const lagret = Number(sessionStorage.getItem('prosjekter-scroll')) || 0;
+		requestAnimationFrame(() => window.scrollTo(0, lagret));
+	});
 </script>
 
 <h1>Prosjekter</h1>
@@ -62,9 +86,14 @@
 {:else if filtrert.length === 0}
 	<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok}».</p>
 {:else}
-	{#each grupper as gruppe (gruppe.aar)}
+	{#each grupper as gruppe, gruppeIndex (gruppe.aar)}
 		<div class="gruppe-innpakning" in:fade={{ duration: 180 }} out:fade={{ duration: 140 }}>
-			<ArsGruppe aar={gruppe.aar} antall={gruppe.prosjekter.length} tvungenApen={sokAktiv}>
+			<ArsGruppe
+				aar={gruppe.aar}
+				antall={gruppe.prosjekter.length}
+				tvungenApen={sokAktiv}
+				defaultApen={gruppeIndex === 0}
+			>
 				{#each gruppe.prosjekter as project (project.href)}
 					<a
 						class="prosjektlenke"
