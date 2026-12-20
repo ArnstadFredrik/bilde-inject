@@ -279,6 +279,10 @@ async function indekserAlle(): Promise<void> {
 		try {
 			const antall = await indekserProsjekt(root, year, name);
 			jobbLogg('bilde-indeks', `${year}/${name}: ${antall} bilder`);
+			// Progressivt tre: oversikten viser prosjektene etter hvert som de
+			// indekseres, i stedet for å vente til hele biblioteket er ferdig.
+			const { oppdaterTreFraDb } = await import('./tre-cache');
+			await oppdaterTreFraDb(root);
 		} catch (e) {
 			console.error(`[jobbko] bilde-indeks: feilet for ${year}/${name}`, e);
 		}

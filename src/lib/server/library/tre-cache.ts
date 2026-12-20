@@ -3,8 +3,9 @@ import { readdir } from 'node:fs/promises';
 import { libraryRoot } from './config';
 import { classify, sanitizeProjectName } from './paths';
 import { erSidecarFil } from './scan';
-import { erEkskludert, hentEkskluderMatchere, initDb, lesCache, skrivCache } from './settings';
+import { dbInstans, erEkskludert, hentEkskluderMatchere, initDb, lesCache, skrivCache } from './settings';
 import { jobbLogg, planlegg, registrerJobb } from './jobbko';
+import { listYears } from './scan';
 import { PREVIEW_DIR } from './preview';
 
 /**
@@ -149,6 +150,18 @@ async function fingeravtrykkMemo(root: string): Promise<string> {
 
 async function beregnOgLagre(): Promise<void> {
 	const root = libraryRoot();
+
+	// Foretrakk db-avledning: bilde-indeksen (kjørt ved oppstart) har allerede
+	// vandret gjennom biblioteket — da trenger treet bare billige readdir-kall
+	// + en SQL-telling, i stedet for en ny fullgang med stat + sidecar-lesing.
+	const fraDb = await treFraDb(root);
+	if (fraDb) {
+		skrivCache(NOKKEL, JSON.stringify({ tre: fraDb.tre, fingeravtrykk: fraDb.fingeravtrykk, tid: Date.now() } satisfies CacheRad));
+		jobbLogg('prosjekt-tre', `${fraDb.tre.years.length} år, ${fraDb.tre.projects.length} prosjekter (fra bilde-indeks)`);
+		cachedFp = fraDb.fingeravtrykk;
+		return;
+	}
+
 	const tre = await beregnTre(root);
 	const fingeravtrykk = await treFingeravtrykk(root);
 	skrivCache(NOKKEL, JSON.stringify({ tre, fingeravtrykk, tid: Date.now() } satisfies CacheRad));
@@ -161,6 +174,55 @@ async function beregnOgLagre(): Promise<void> {
 }
 
 let cachedFp: string | null = null;
+
+/**
+ * Bygger treet fra bilde-indeksen i db: år- og prosjektnavn via readdir
+ * (billig), bildeantall via SQL. Returnerer null når indeksen er tom
+ * (første oppstart før indeksering) — da faller jobben tilbake til disk.
+ */
+export async function treFraDb(root: string): Promise<{ tre: ProsjektTre; fingeravtrykk: string } | null> {
+	const rad = dbInstans().prepare('SELECT COUNT(*) AS n FROM bilde').get() as { n: number };
+	if (rad.n === 0) return null;
+
+	const years = await listYears(root);
+	const tell = dbInstans().prepare(
+		'SELECT COUNT(*) AS n FROM bilde WHERE prosjekt = ?'
+	);
+	const projects: TreProsjekt[] = [];
+	for (const year of years) {
+		const yearDir = path.join(root, String(year));
+		const names = (await readdir(yearDir).catch(() => [])) as string[];
+		for (const name of names.sort((a, b) => a.localeCompare(b, 'nb'))) {
+			if (name !== sanitizeProjectName(name)) continue;
+			const antall = tell.get(nokkelDb(year, name)) as { n: number } | undefined;
+			projects.push({
+				year,
+				name,
+				imageCount: antall?.n ?? 0,
+				href: `/prosjekt/${year}/${encodeURIComponent(name)}`
+			});
+		}
+	}
+	return { tre: { years, projects }, fingeravtrykk: await treFingeravtrykk(root) };
+}
+
+/**
+ * Skriver treet fra bilde-indeksen til cachen — brukes progressivt av
+ * bilde-indeksen (etter hvert prosjekt) og av 'prosjekt-tre'-jobben.
+ */
+export async function oppdaterTreFraDb(root: string): Promise<void> {
+	const fraDb = await treFraDb(root);
+	if (!fraDb) return;
+	skrivCache(
+		NOKKEL,
+		JSON.stringify({ tre: fraDb.tre, fingeravtrykk: fraDb.fingeravtrykk, tid: Date.now() } satisfies CacheRad)
+	);
+	cachedFp = fraDb.fingeravtrykk;
+}
+
+function nokkelDb(year: number, name: string): string {
+	return `${year}/${name}`;
+}
 
 registrerJobb('prosjekt-tre', beregnOgLagre);
 

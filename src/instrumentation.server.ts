@@ -28,10 +28,11 @@ async function varm(): Promise<void> {
 	); // registrerer 'bilde-indeks' + 'xmp-skriv'
 
 	initDb();
-	if (!lesCache('prosjektTre')) planlegg('prosjekt-tre', 0);
 	if (!lesCache('bibliotekStats')) planlegg('statistikk', 0);
-	// Bilde-indeks er inkrementell — oppdater alle prosjekter i bakgrunnen,
-	// og tøm ventende XMP-skriv som overlevde en restart.
+	// Bilde-indeksen er inkrementell og bygger underveis treet fra db
+	// (progressivt, per prosjekt) — det trengs derfor ikke en separat
+	// 'prosjekt-tre'-kjøring ved oppstart (den ville gått hele biblioteket
+	// på nytt). Hvis noe feiler, planlegger hentTre() jobben ved behov.
 	planleggBibliotekIndeks(1_000);
 	tømXmpKoVedOppstart();
 }
