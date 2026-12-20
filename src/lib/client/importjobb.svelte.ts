@@ -64,6 +64,20 @@ const AKTIV: ReadonlySet<FilStatus> = new Set(['opplaster', 'leser', 'lagret', '
  */
 let jobb = $state<ImportJobb | null>(null);
 
+/**
+ * Filer valgt i dropsonen som ennå ikke er startet (vises i draweren
+ * som «klar til import» før prosjektnavn + start).
+ */
+let klareFiler = $state<File[]>([]);
+
+export function settKlareFiler(filer: File[]): void {
+	klareFiler = filer;
+}
+
+export function hentKlareFiler(): File[] {
+	return klareFiler;
+}
+
 export function hentImportJobb(): ImportJobb | null {
 	return jobb;
 }
@@ -71,6 +85,7 @@ export function hentImportJobb(): ImportJobb | null {
 /** Fjerner en fullført/feilet jobb fra visningen. */
 export function avsluttImportJobb(): void {
 	if (!jobb?.busy) jobb = null;
+	klareFiler = [];
 }
 
 /** Avbryter en jobb som venter på år-valg; stagede filer ryddes av serveren. */
@@ -93,6 +108,7 @@ export function avbrytImport(): void {
  */
 export function startImport(files: File[], prosjektnavn: string): void {
 	if (jobb?.busy) return;
+	klareFiler = []; // draweren viser jobb-statusen fra nå av
 	const id = crypto.randomUUID();
 	const filnavn = files.map((file) => file.name);
 	jobb = {

@@ -5,12 +5,31 @@
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
 	import StatusListe from '#lib/components/status/status-liste.svelte';
 	import AarValg from '#lib/components/import/aar-valg.svelte';
-	import { avsluttImportJobb, hentImportJobb, startFullforing, avbrytImport } from '#lib/client/importjobb.svelte';
+	import {
+		avsluttImportJobb,
+		hentImportJobb,
+		hentKlareFiler,
+		startFullforing,
+		avbrytImport
+	} from '#lib/client/importjobb.svelte';
 
 	const jobb = $derived(hentImportJobb());
+	// Filer valgt i dropsonen som ennå ikke er startet.
+	const klare = $derived(hentKlareFiler());
+	const klarStorrelse = $derived(klare.reduce((sum, f) => sum + f.size, 0));
 	// Draweren er eneste sted fillisten bor — vises på alle sider, også import.
-	const vis = $derived(!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil));
+	const vis = $derived(
+		(!!jobb && (jobb.busy || !!jobb.resultat || !!jobb.feil)) || klare.length > 0
+	);
 	let minimer = $state(false);
+
+	function formatBytes(bytes: number): string {
+		if (bytes === 0) return '0 B';
+		const enheter = ['B', 'kB', 'MB', 'GB', 'TB'];
+		const i = Math.min(enheter.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+		const verdi = bytes / 1024 ** i;
+		return `${verdi >= 100 || i === 0 ? Math.round(verdi) : verdi.toFixed(1)} ${enheter[i]}`;
+	}
 
 	// Totalfremdrift per fase: staging teller stagete filer, fullføring teller
 	// fullt importerte (kopi + XMP + preview) filer.
@@ -35,52 +54,67 @@
 	});
 </script>
 
-{#if vis && jobb}
+{#if vis}
 	{#snippet innhold()}
-		{#if jobb.feil}
-			<p class="feil" role="alert">{jobb.feil}</p>
-		{/if}
-
-		{#if jobb.fase === 'venter-aar'}
-			<AarValg
-				aar={jobb.aarFunnet}
-				onVelg={(valg) => startFullforing(valg)}
-				onAvbryt={avbrytImport}
+		{#if !jobb && klare.length > 0}
+			<!-- Filer valgt, importen ikke startet: vis dem som «kø» -->
+			<StatusListe
+				filer={klare.map((f) => f.name)}
+				fremdrift={{}}
+				busy={false}
+				ariaLabel="Filer klare til import"
 			/>
-		{:else}
-			<StatusListe filer={jobb.filer} fremdrift={jobb.fremdrift} busy={jobb.busy} ariaLabel="Importstatus per fil" />
-		{/if}
+		{:else if jobb}
+			{#if jobb.feil}
+				<p class="feil" role="alert">{jobb.feil}</p>
+			{/if}
 
-		{#if !jobb.busy && jobb.resultat}
-			<div class="resultat-rad">
-				<p class="resultat">
-					{jobb.resultat.lagretAntall} bilder lagret i
-					<a href="/prosjekt/{jobb.resultat.aar}/{encodeURIComponent(jobb.resultat.prosjekt)}"
-						>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
+			{#if jobb.fase === 'venter-aar'}
+				<AarValg
+					aar={jobb.aarFunnet}
+					onVelg={(valg) => startFullforing(valg)}
+					onAvbryt={avbrytImport}
+				/>
+			{:else}
+				<StatusListe filer={jobb.filer} fremdrift={jobb.fremdrift} busy={jobb.busy} ariaLabel="Importstatus per fil" />
+			{/if}
+
+			{#if !jobb.busy && jobb.resultat}
+				<div class="resultat-rad">
+					<p class="resultat">
+						{jobb.resultat.lagretAntall} bilder lagret i
+						<a href="/prosjekt/{jobb.resultat.aar}/{encodeURIComponent(jobb.resultat.prosjekt)}"
+							>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
+						>
+					</p>
+					<!-- Prosjektmappen er klar: rett inn i utvelgelsen -->
+					<Button
+						type="button"
+						onclick={() =>
+							goto(`/prosjekt/${jobb.resultat!.aar}/${encodeURIComponent(jobb.resultat!.prosjekt)}`)}
 					>
-				</p>
-				<!-- Prosjektmappen er klar: rett inn i utvelgelsen -->
-				<Button
-					type="button"
-					onclick={() =>
-						goto(`/prosjekt/${jobb.resultat!.aar}/${encodeURIComponent(jobb.resultat!.prosjekt)}`)}
-				>
-					Vis prosjekt
-				</Button>
-			</div>
+						Vis prosjekt
+					</Button>
+				</div>
+			{/if}
 		{/if}
 	{/snippet}
 
-	<aside class="drawer" data-fase={jobb.fase} aria-label="Importstatus">
+	<aside class="drawer" data-fase={jobb?.fase ?? 'klar'} aria-label="Importstatus">
 		<!-- Hodet ligger utenfor rullefeltet og står fast: total progressbar
 		     og fase-tellere er synlige mens fillisten ruller under. -->
 		<header class="hode">
 			<div class="hode-rad">
-				{#if jobb.busy}
+				{#if jobb?.busy}
 					<LoaderCircleIcon class="spin" aria-hidden="true" />
+				{:else if !jobb && klare.length > 0}
+					<span class="klar-prikke" aria-hidden="true"></span>
 				{/if}
 				<span class="tittel">
-					{#if jobb.fase === 'venter-aar'}
+					{#if !jobb}
+						{klare.length} {klare.length === 1 ? 'fil' : 'filer'} klare til import ·
+						{formatBytes(klarStorrelse)}
+					{:else if jobb.fase === 'venter-aar'}
 						Velg år-struktur
 					{:else if jobb.busy && jobb.fase === 'stager'}
 						Stager bilder — {jobb.sender
@@ -98,7 +132,7 @@
 					{/if}
 				</span>
 				<div class="knapper">
-					{#if !jobb.busy}
+					{#if (!jobb || !jobb.busy) && !jobb?.feil}
 						<button type="button" aria-label="Lukk importstatus" onclick={avsluttImportJobb}>
 							<XIcon aria-hidden="true" />
 						</button>
@@ -117,7 +151,13 @@
 				</div>
 			</div>
 
-			{#if !minimer && (jobb.busy || jobb.fase === 'ferdig')}
+			{#if !minimer && !jobb && klare.length > 0}
+				<div class="statusfelt">
+					<p class="klar-hint">
+						Skriv inn prosjektnavn og trykk «Importer prosjekt» for å starte.
+					</p>
+				</div>
+			{:else if !minimer && jobb && (jobb.busy || jobb.fase === 'ferdig')}
 				<div class="statusfelt">
 					<Progress value={totalVerdi} max={jobb.filer.length}>
 						<ProgressLabel>{totalTekst}</ProgressLabel>
@@ -216,6 +256,20 @@
 		margin: 0;
 		font-size: 0.8rem;
 		color: light-dark(#15803d, #4ade80);
+	}
+
+	.klar-prikke {
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 999px;
+		background: var(--ui-primary);
+		flex: none;
+	}
+
+	.klar-hint {
+		margin: 0;
+		font-size: 0.8rem;
+		opacity: 0.8;
 	}
 
 	.knapper {

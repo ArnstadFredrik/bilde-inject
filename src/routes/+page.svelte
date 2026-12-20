@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { UploadIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
-	import { FileInput, FileInputDropzone, FileInputTrigger } from '@ui-sdk/svelte/file-input';
+	import { FileInput, FileInputDropzone, FileInputTrigger, formatFileSize } from '@ui-sdk/svelte/file-input';
 	import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/svelte/field';
 	import { Input } from '@ui-sdk/svelte/input';
-	import { hentImportJobb, startImport } from '#lib/client/importjobb.svelte';
+	import { hentImportJobb, settKlareFiler, startImport } from '#lib/client/importjobb.svelte';
 
 	const RAW_AND_IMAGES = ['.raf', '.cr3', '.cr2', '.nef', '.arw', '.dng', '.rw2', '.orf', 'image/*'];
 
@@ -14,6 +14,12 @@
 
 	const jobb = $derived(hentImportJobb());
 	const underveis = $derived(!!jobb?.busy);
+	const totalSize = $derived(files.reduce((sum, file) => sum + file.size, 0));
+
+	// Draweren viser valgte filer umiddelbart som «klar til import».
+	$effect(() => {
+		settKlareFiler([...files]);
+	});
 
 	// Drag-tilstand: dragenter/dragleave med teller (nested elements), slik at
 	// dropsonen lyser mens filer holdes over den — brukerens intensjon er tydelig.
@@ -71,13 +77,17 @@
 			<FileInput multiple accept={RAW_AND_IMAGES} bind:value={files} disabled={underveis}>
 				<FileInputDropzone>
 					<UploadIcon class="drop-ikon" aria-hidden="true" />
+					{#if files.length > 0}
+						<p class="klar-merke">
+							✓ {files.length} {files.length === 1 ? 'fil' : 'filer'} lagt til · {formatFileSize(totalSize)}
+						</p>
+					{/if}
 					<p>Dra og slipp RAW og bilder her — eller velg fra disk.</p>
 					<p class="drop-hint">
 						{#if drarOver}
 							Slipp for å legge til
 						{:else if files.length > 0}
-							{files.length} {files.length === 1 ? 'fil' : 'filer'} valgt — statusen vises i
-							import-panelet nede i hjørnet
+							Statusen vises i import-panelet nede i hjørnet
 						{:else}
 							Fillisten og statusen vises i import-panelet når du starter
 						{/if}
@@ -120,6 +130,12 @@
 		font-size: 0.85rem;
 		opacity: 0.8;
 		margin: 0;
+	}
+
+	.klar-merke {
+		margin: 0;
+		font-weight: 600;
+		color: light-dark(#15803d, #4ade80);
 	}
 
 	.dropwrapper.drar-over :global([data-slot='file-input-dropzone']) {
