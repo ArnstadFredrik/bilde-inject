@@ -19,7 +19,57 @@ interface JobbTilstand {
 /** Fast logg for jobbkøen — alltid synlig i `docker logs`, ikke DEBUG-godkjent. */
 export function jobbLogg(navn: string, melding: string): void {
 	console.log(`[jobbko] ${navn}: ${melding}`);
+	const buf = hendelser();
+	buf.unshift({ tid: Date.now(), navn, melding });
+	if (buf.length > MAKS_HENDELSER) buf.length = MAKS_HENDELSER;
 }
+
+const MAKS_HENDELSER = 50;
+
+interface Hendelse {
+	tid: number;
+	navn: string;
+	melding: string;
+}
+
+/** Ring-buffer av siste jobbkø-hendelser (for UI-et). */
+function hendelser(): Hendelse[] {
+	const eksisterende = (globalThis as Record<string, unknown>).__bildeInjectJobbHendelser as
+		| Hendelse[]
+		| undefined;
+	if (eksisterende) return eksisterende;
+	const ny: Hendelse[] = [];
+	(globalThis as Record<string, unknown>).__bildeInjectJobbHendelser = ny;
+	return ny;
+}
+
+export interface JobbStatus {
+	navn: string;
+	/** 'kjoerer' | 'i-ko' (planlagt timer) | 'tom' (aldri eller utkjørt). */
+	status: 'kjoerer' | 'i-ko' | 'tom';
+	trengNy: boolean;
+	/** Siste kjøring, hvis noen. */
+	sist: { start: number; varighet_ms: number; status: 'ok' | 'feil' } | null;
+}
+
+/** Oversikt over registrerte jobber + siste hendelser (for /api/jobbko). */
+export function koOversikt(): { jobber: JobbStatus[]; hendelser: Hendelse[] } {
+	const statusListe: JobbStatus[] = [];
+	for (const [navn, tilstand] of jobber) {
+		statusListe.push({
+			navn,
+			status: tilstand.kjorer ? 'kjoerer' : tilstand.timer ? 'i-ko' : 'tom',
+			trengNy: tilstand.trengNy,
+			sist: sistKjoring.get(navn) ?? null
+		});
+	}
+	return { jobber: statusListe, hendelser: [...hendelser()] };
+}
+
+const sistKjoring = new Map<
+	string,
+	{ start: number; varighet_ms: number; status: 'ok' | 'feil' }
+>();
 
 const jobber: Map<string, JobbTilstand> = ((globalThis as Record<string, unknown>).__bildeInjectJobbko ??
 	new Map()) as Map<string, JobbTilstand>;
@@ -66,12 +116,17 @@ async function utfor(navn: string): Promise<void> {
 	tilstand.kjorer = true;
 	tilstand.trengNy = false;
 	const start = performance.now();
+	const startTid = Date.now();
 	jobbLogg(navn, 'starter');
 	try {
 		await tilstand.jobb();
-		jobbLogg(navn, `ferdig (${Math.round(performance.now() - start)} ms)`);
+		const varighet = Math.round(performance.now() - start);
+		sistKjoring.set(navn, { start: startTid, varighet_ms: varighet, status: 'ok' });
+		jobbLogg(navn, `ferdig (${varighet} ms)`);
 	} catch (e) {
-		jobbLogg(navn, `feilet (${Math.round(performance.now() - start)} ms): ${(e as Error).message}`);
+		const varighet = Math.round(performance.now() - start);
+		sistKjoring.set(navn, { start: startTid, varighet_ms: varighet, status: 'feil' });
+		jobbLogg(navn, `feilet (${varighet} ms): ${(e as Error).message}`);
 		console.error(`[jobbko] ${navn}:`, e);
 	} finally {
 		tilstand.kjorer = false;

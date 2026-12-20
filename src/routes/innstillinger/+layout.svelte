@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ChartColumnIcon, ImageIcon, FilterIcon } from '@lucide/svelte';
+	import { ChartColumnIcon, ImageIcon, FilterIcon, ListIcon } from '@lucide/svelte';
 	import { APP_VERSJON } from '#lib/versjon';
 	import type { Snippet } from 'svelte';
 
@@ -9,7 +9,8 @@
 	const lenker = [
 		{ href: '/innstillinger/statistikk', tekst: 'Statistikk', ikon: ChartColumnIcon },
 		{ href: '/innstillinger/previews', tekst: 'Previews', ikon: ImageIcon },
-		{ href: '/innstillinger/ekskludering', tekst: 'Ekskludering', ikon: FilterIcon }
+		{ href: '/innstillinger/ekskludering', tekst: 'Ekskludering', ikon: FilterIcon },
+		{ href: '/innstillinger/jobber', tekst: 'Jobber', ikon: ListIcon }
 	];
 </script>
 
