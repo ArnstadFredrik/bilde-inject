@@ -58,6 +58,25 @@ export interface ImportJobb {
 const AKTIV: ReadonlySet<FilStatus> = new Set(['opplaster', 'leser', 'lagret', 'xmp', 'preview']);
 
 /**
+ * Lesbar feil fra et feilsvar: prøv JSON {message}, fall tilbake til
+ * HTTP-kode + en snutt av svarteksten (f.eks. SvelteKits CSRF-blokkmelding)
+ * i stedet for en kryptisk «JSON Parse error: Unexpected identifier».
+ */
+function feilTekst(status: number, bodyTekst: string): string {
+	try {
+		const problem = JSON.parse(bodyTekst || '{}') as { message?: string };
+		if (problem.message) return problem.message;
+	} catch {
+		// Ikke JSON — bruk svarteksten direkte.
+	}
+	const snippet = bodyTekst.trim().slice(0, 100);
+	if (snippet.startsWith('Cross-site')) {
+		return `Tjeneren blokkerte forespørselen (403, CSRF). Oppdater siden og prøv igjen — hvis det vedvarer må ORIGIN i containeren matche adressen du åpner appen på.`;
+	}
+	return snippet ? `Staging feilet (${status}): ${snippet}` : `Staging feilet (${status})`;
+}
+
+/**
  * Jobb-id uten crypto.randomUUID: den finnes bare i secure contexts
  * (https/localhost), og iOS Safari over http://<lan-ip> mangler den —
  * da krasjet startImport rett etter at klar-listen var tømt, og
@@ -197,13 +216,7 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 			});
 			jobb.sender = false;
 			if (status < 200 || status >= 300) {
-				const problem = JSON.parse(bodyTekst || '{}') as { message?: string };
-				throw new Error(
-					problem.message ??
-						(status === 403
-							? 'Tjeneren avviste opplastingen (403) — ORIGIN i containeren må matche adressen du åpner appen på.'
-							: `Staging feilet (${status})`)
-				);
+				throw new Error(feilTekst(status, bodyTekst));
 			}
 			const info = JSON.parse(bodyTekst) as { aar: number | null };
 			stagedOk += 1;

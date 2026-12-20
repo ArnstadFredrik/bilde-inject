@@ -11,6 +11,13 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
+			// Appen brukes fra flere origins (localhost og LAN-IP fra mobil).
+			// SvelteKits CSRF-origin-sjekk blokkerte da alle multipart-POSTs
+			// fra mobilen («Cross-site POST form submissions are forbidden»).
+			// Wildcard slår av sjekken — dette er en self-hosted LAN-app, og
+			// biblioteket er uansett skrivebeskyttet (kun nye filer, wx).
+			csrf: { trustedOrigins: ['*'] },
+
 			// Adapteren kjøres med adapter-node: server bygges til build/ og kjøres
 			// med `node build` (Docker/deploy), se Dockerfile og docker-compose.yml.
 			adapter: adapter()
