@@ -7,7 +7,12 @@
 
 <Button class="behold" aria-pressed={valgt} onclick={onToggle}>
 	<FlagIcon aria-hidden="true" />
-	{valgt ? 'Valgt — trykk for å angre' : 'Behold bildet (v)'}
+	{#if valgt}
+		Valgt — trykk for å angre
+	{:else}
+		Behold bildet
+	{/if}
+	<span class="snarvei">(v)</span>
 </Button>
 
 <style>

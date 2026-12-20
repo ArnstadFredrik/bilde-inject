@@ -84,3 +84,12 @@ h1 {
 [data-slot='file-input-item']:hover {
 	background: rgba(127, 127, 127, 0.15);
 }
+
+/* Touch-enheter: tastatursnarveier er irrelevant — skjul hint og
+   snarveis-merker i knappelabels. */
+@media (hover: none) and (pointer: coarse) {
+	.snarvei,
+	.snarvei-hint {
+		display: none;
+	}
+}

@@ -7,7 +7,12 @@
 
 <Button class="avvis" aria-pressed={avvist} onclick={onToggle}>
 	<CircleXIcon aria-hidden="true" />
-	{avvist ? 'Avvist — trykk for å angre' : 'Avvis bildet (x)'}
+	{#if avvist}
+		Avvist — trykk for å angre
+	{:else}
+		Avvis bildet
+	{/if}
+	<span class="snarvei">(x)</span>
 </Button>
 
 <style>

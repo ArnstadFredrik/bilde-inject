@@ -134,15 +134,21 @@
 		return setter;
 	}
 
+	// Touch-enheter: navigasjon skjer med touch, ikke piler — flag/avvis
+	// flytter derfor ikke videre automatisk, og snarveis-hint skjules (CSS).
+	const erTouch =
+		typeof matchMedia !== 'undefined' &&
+		(matchMedia('(hover: none)').matches || matchMedia('(pointer: coarse)').matches);
+
 	// Utvelgelsesflyt: avvis og behold flytter automatisk videre til neste
 	// bilde i storvisningen (kun når handlingen SETTER tilstanden, ikke ved
-	// angrering). Avviste forblir i grid-et.
+	// angrering, og aldri på touch-enheter). Avviste forblir i grid-et.
 	function avvisOgGaaVidere(image: LibraryImage) {
-		if (toggleAvvis(image)) stepViewer(1);
+		if (toggleAvvis(image) && !erTouch) stepViewer(1);
 	}
 
 	function beholdOgGaaVidere(image: LibraryImage) {
-		if (toggleBehold(image)) stepViewer(1);
+		if (toggleBehold(image) && !erTouch) stepViewer(1);
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -314,7 +320,7 @@
 								<StarIcon aria-hidden="true" />
 							</RatingItem>
 							</Rating>
-							<span class="hint">Stjerner, piltaster eller 0–5 på tastaturet</span>
+							<span class="hint snarvei-hint">Stjerner, piltaster eller 0–5 på tastaturet</span>
 							</div>
 
 					<div class="felt">
@@ -323,7 +329,8 @@
 							<AvvisKnapp avvist={current.rating === -1} onToggle={() => avvisOgGaaVidere(current)} />
 							<BeholdKnapp valgt={current.flag} onToggle={() => beholdOgGaaVidere(current)} />
 						</div>
-						<span class="hint">x avviser, v flagger — begge går videre til neste bilde. Flagget rører ikke stjernene.</span>
+						<span class="hint snarvei-hint">x avviser, v flagger — begge går videre til neste bilde. Flagget rører ikke stjernene.</span>
+						<span class="hint snarvei-hint">Flagget rører ikke stjernene.</span>
 					</div>
 
 					<div class="felt">
@@ -499,6 +506,24 @@
 		gap: 1rem;
 	}
 
+	/* Mobil/touch: større fliser (færre kolonner) og litt tettere rutenett */
+	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
+		.galleri {
+			grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+			gap: 0.75rem;
+		}
+
+		.kort :global(.kort-filnavn) {
+			display: none;
+		}
+	}
+
+	@media (hover: none) and (pointer: coarse) and (max-width: 34rem) {
+		.galleri {
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+
 	.kort {
 		display: flex;
 		flex-direction: column;
@@ -650,6 +675,39 @@
 		gap: 0.5rem;
 		align-items: center;
 		margin-block-start: auto;
+	}
+
+	/* Mobil/touch: storvisningen stables (bilde over, panel under), bildet
+	   fyller mest mulig, knapper og panel komprimeres. */
+	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
+		.storvisning-rad {
+			grid-template-columns: 1fr;
+			gap: 0.5rem;
+		}
+
+		.stor-bilde img {
+			max-height: 52vh;
+		}
+
+		.stor-panel {
+			gap: 0.6rem;
+		}
+
+		.stor-knapper :global(button) {
+			height: 2.25rem;
+			padding-inline: 0.6rem;
+			font-size: 0.85rem;
+		}
+
+		.stor-knapper :global(button svg) {
+			width: 0.9rem;
+			height: 0.9rem;
+		}
+
+		.stor-knapper :global([data-slot='dialog-close']),
+		.stor-knapper :global(button.lukk) {
+			margin-inline-start: auto;
+		}
 	}
 
 	.avvis-merke {
