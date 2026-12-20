@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { clampRating, type ImageMeta } from './xmp';
 
 /**
@@ -29,4 +30,44 @@ export async function readRrdata(imagePath: string): Promise<ImageMeta | null> {
 		// Manglende .rrdata eller ugyldig JSON = ingen reservemeta.
 		return null;
 	}
+}
+
+/**
+ * Skriver RapidRAWs .rrdata-sidecar ved siden av bildet slik at rating/flagg
+ * fra appen synker i RapidRAW. Eksisterende .rrdata røres ALDRI (wx) — den kan
+ * inneholde RapidRAWs redigeringsdata, og den som eier den er RapidRAW selv:
+ * brukerens rating i slike tilfeller lever videre i XMP-sidecaren.
+ * Kollisjon får unikt suffiks (samme regel som XMP-sidecaren).
+ */
+export async function skrivRrdata(imagePath: string, meta: ImageMeta): Promise<string | null> {
+	const rating = clampRating(meta.rating);
+	// Appens rating −1 (avvis) = RapidRAWs flag 'reject' (ingen negativ rating der).
+	const flag = rating === -1 ? 'reject' : meta.flag ? 'pick' : null;
+	const data = {
+		version: 1,
+		rating: rating === -1 ? 0 : rating,
+		flag,
+		tags: Array.isArray(meta.tags) ? meta.tags : [],
+		adjustments: {},
+		exif: {}
+	};
+
+	let target = `${imagePath}.rrdata`;
+	const handle = await open(target, 'wx').catch(async (error) => {
+		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		// Finnes fra før (RapidRAWs redigeringsdata) — aldri rør. XMP har ratingen.
+		return null;
+	});
+	if (!handle) return null;
+	try {
+		await handle.writeFile(JSON.stringify(data, null, 2), 'utf8');
+	} catch {
+		// Navnekollisjon i øyeblikket mellom wx og skriv — unikt suffiks.
+		target = `${imagePath}-${crypto.randomUUID()}.rrdata`;
+		const ny = await open(target, 'wx');
+		await ny.writeFile(JSON.stringify(data, null, 2), 'utf8');
+		await ny.close();
+	}
+	await handle.close();
+	return target;
 }

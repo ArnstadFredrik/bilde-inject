@@ -24,6 +24,7 @@ import {
 	leggIXmpKo,
 	tvingFullIndeksering
 } from './bilde-indeks';
+import { readRrdata, skrivRrdata } from './rrdata';
 import { dbInstans, initDb } from './settings';
 
 /** Testene kjører mot en separat db (SETTINGS_DB satt i tests/setup? nei — her). */
@@ -131,6 +132,26 @@ describe('bilde-indeks', () => {
 		// Neste indeksering gjenoppretter indeks-radene:
 		await indekserProsjekt(rot, 2026, 'Testprosjekt');
 		expect(erIndeksert(2026, 'Testprosjekt')).toBe(true);
+	});
+
+	it('skrivRrdata: mapping av rating/flagg + wx-modus', async () => {
+		const sti = path.join(rot, '2026/Testprosjekt/raw/DSCF0001.RAF');
+		// flagg (pick)
+		await skrivRrdata(sti, { rating: 4, flag: true, tags: ['ferie'] });
+		let lest = await readRrdata(sti);
+		expect(lest).toEqual({ rating: 4, flag: true, tags: ['ferie'] });
+		// avvis (rating −1) → RapidRAWs 'reject' + rating 0
+		await skrivRrdata(path.join(rot, '2026/Testprosjekt/raw/annet.RAF'), { rating: -1, flag: false, tags: [] });
+		const avvisSti = path.join(rot, '2026/Testprosjekt/raw/annet.RAF.rrdata');
+		const innhold = JSON.parse(await import('node:fs/promises').then((fs) => fs.readFile(avvisSti, 'utf8')));
+		expect(innhold.flag).toBe('reject');
+		expect(innhold.rating).toBe(0);
+		// eksisterende .rrdata røres aldri (wx)
+		const foer = await import('node:fs/promises').then((fs) => fs.readFile(sti + '.rrdata', 'utf8'));
+		const ok = await skrivRrdata(sti, { rating: 1, flag: false, tags: [] });
+		expect(ok).toBeNull();
+		const etter = await import('node:fs/promises').then((fs) => fs.readFile(sti + '.rrdata', 'utf8'));
+		expect(etter).toBe(foer);
 	});
 
 	it('initDb oppretter alle tabeller', () => {

@@ -5,7 +5,7 @@ import { classify, sanitizeProjectName } from './paths';
 import { PREVIEW_DIR } from './preview';
 import { erSidecarFil } from './scan';
 import type { LibraryImage } from './scan';
-import { readRrdata } from './rrdata';
+import { readRrdata, skrivRrdata } from './rrdata';
 import { dbInstans, erEkskludert, hentEkskluderMatchere, initDb } from './settings';
 import { jobbLogg, registrerJobb, planlegg } from './jobbko';
 import { readSidecar, writeSidecar } from './xmp';
@@ -356,10 +356,12 @@ async function tømXmpKo(): Promise<void> {
 	for (const rad of rader) {
 		const [aar, ...navnDeler] = rad.prosjekt.split('/');
 		try {
-			await writeSidecar(
-				path.join(prosjektDir(libraryRoot(), Number(aar), navnDeler.join('/')), rad.subfolder, rad.fil),
-				{ rating: rad.rating, flag: rad.flag === 1, tags: JSON.parse(rad.tags) as string[] }
-			);
+			const bildeSti = path.join(prosjektDir(libraryRoot(), Number(aar), navnDeler.join('/')), rad.subfolder, rad.fil);
+			const meta = { rating: rad.rating, flag: rad.flag === 1, tags: JSON.parse(rad.tags) as string[] };
+			await writeSidecar(bildeSti, meta);
+			// RapidRAW leser sine egne .rrdata-sidecars, ikke XMP — skriv begge
+			// så rating/flagg synker i begge verktøyene.
+			await skrivRrdata(bildeSti, meta);
 			db.prepare('DELETE FROM xmp_ko WHERE prosjekt = ? AND subfolder = ? AND fil = ?').run(
 				rad.prosjekt,
 				rad.subfolder,
