@@ -7,7 +7,7 @@ import { erSidecarFil } from './scan';
 import type { LibraryImage } from './scan';
 import { readRrdata } from './rrdata';
 import { dbInstans, erEkskludert, hentEkskluderMatchere, initDb } from './settings';
-import { registrerJobb, planlegg } from './jobbko';
+import { jobbLogg, registrerJobb, planlegg } from './jobbko';
 import { readSidecar, writeSidecar } from './xmp';
 import { listProjects, listYears } from './scan';
 
@@ -265,11 +265,13 @@ async function indekserAlle(): Promise<void> {
 	}
 	for (const { year, name } of prosjekter) {
 		try {
-			await indekserProsjekt(root, year, name);
+			const antall = await indekserProsjekt(root, year, name);
+			jobbLogg('bilde-indeks', `${year}/${name}: ${antall} bilder`);
 		} catch (e) {
-			console.error(`bilde-indeks: feilet for ${year}/${name}`, e);
+			console.error(`[jobbko] bilde-indeks: feilet for ${year}/${name}`, e);
 		}
 	}
+	jobbLogg('bilde-indeks', `${prosjekter.length} prosjekter indeksert`);
 }
 
 registrerJobb('bilde-indeks', indekserAlle);
@@ -308,6 +310,8 @@ async function tømXmpKo(): Promise<void> {
 	const rader = db
 		.prepare('SELECT prosjekt, subfolder, fil, rating, flag, tags FROM xmp_ko')
 		.all() as Array<{ prosjekt: string; subfolder: string; fil: string; rating: number; flag: number; tags: string }>;
+	if (rader.length === 0) return;
+	jobbLogg('xmp-skriv', `${rader.length} ventende sidecar-skriv`);
 	for (const rad of rader) {
 		const [aar, ...navnDeler] = rad.prosjekt.split('/');
 		try {

@@ -4,7 +4,7 @@ import { libraryRoot } from './config';
 import { classify, sanitizeProjectName } from './paths';
 import { erSidecarFil } from './scan';
 import { erEkskludert, hentEkskluderMatchere, initDb, lesCache, skrivCache } from './settings';
-import { planlegg, registrerJobb } from './jobbko';
+import { jobbLogg, planlegg, registrerJobb } from './jobbko';
 import { PREVIEW_DIR } from './preview';
 
 /**
@@ -152,7 +152,15 @@ async function beregnOgLagre(): Promise<void> {
 	const tre = await beregnTre(root);
 	const fingeravtrykk = await treFingeravtrykk(root);
 	skrivCache(NOKKEL, JSON.stringify({ tre, fingeravtrykk, tid: Date.now() } satisfies CacheRad));
+	jobbLogg(
+		'prosjekt-tre',
+		`${tre.years.length} år, ${tre.projects.length} prosjekter` +
+			(fingeravtrykk !== cachedFp ? ' (endret)' : '')
+	);
+	cachedFp = fingeravtrykk;
 }
+
+let cachedFp: string | null = null;
 
 registrerJobb('prosjekt-tre', beregnOgLagre);
 

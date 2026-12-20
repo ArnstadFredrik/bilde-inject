@@ -16,6 +16,11 @@ interface JobbTilstand {
 	timer: ReturnType<typeof setTimeout> | null;
 }
 
+/** Fast logg for jobbkøen — alltid synlig i `docker logs`, ikke DEBUG-godkjent. */
+export function jobbLogg(navn: string, melding: string): void {
+	console.log(`[jobbko] ${navn}: ${melding}`);
+}
+
 const jobber: Map<string, JobbTilstand> = ((globalThis as Record<string, unknown>).__bildeInjectJobbko ??
 	new Map()) as Map<string, JobbTilstand>;
 (globalThis as Record<string, unknown>).__bildeInjectJobbko = jobber;
@@ -40,6 +45,11 @@ export function planlegg(navn: string, forsinkelseMs = 0): void {
 	if (!tilstand) throw new Error(`Jobben «${navn}» er ikke registrert`);
 	tilstand.trengNy = true;
 	if (tilstand.kjorer || tilstand.timer) return;
+	if (forsinkelseMs > 0) {
+		jobbLogg(navn, `i kø (kjører om ${forsinkelseMs} ms)`);
+	} else {
+		jobbLogg(navn, 'i kø');
+	}
 	tilstand.timer = setTimeout(() => {
 		tilstand.timer = null;
 		void utfor(navn);
@@ -55,11 +65,20 @@ async function utfor(navn: string): Promise<void> {
 	if (!tilstand || tilstand.kjorer) return;
 	tilstand.kjorer = true;
 	tilstand.trengNy = false;
+	const start = performance.now();
+	jobbLogg(navn, 'starter');
 	try {
 		await tilstand.jobb();
+		jobbLogg(navn, `ferdig (${Math.round(performance.now() - start)} ms)`);
+	} catch (e) {
+		jobbLogg(navn, `feilet (${Math.round(performance.now() - start)} ms): ${(e as Error).message}`);
+		console.error(`[jobbko] ${navn}:`, e);
 	} finally {
 		tilstand.kjorer = false;
-		if (tilstand.trengNy) planlegg(navn, 0);
+		if (tilstand.trengNy) {
+			jobbLogg(navn, 'nytt behov mens jobben kjørte — re-kjører');
+			planlegg(navn, 0);
+		}
 	}
 }
 

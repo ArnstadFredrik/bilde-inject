@@ -1,7 +1,7 @@
 import { libraryRoot } from './config';
 import { libraryStats, type LibraryStats } from './stats';
 import { initDb, lesCache, skrivCache } from './settings';
-import { jobbenKjorer, planlegg, registrerJobb } from './jobbko';
+import { jobbenKjorer, jobbLogg, planlegg, registrerJobb } from './jobbko';
 
 /**
  * Bibliotek-statistikk cacher i SQLite — innstillingssiden laster fra cachen
@@ -31,6 +31,10 @@ export function hentCachedStats(): StatsMedTid {
 async function beregnOgLagreStats(): Promise<void> {
 	const stats = await libraryStats(libraryRoot());
 	skrivCache(NOKKEL, JSON.stringify(stats));
+	jobbLogg(
+		'statistikk',
+		`${stats.totalRaw} raw, ${stats.totalBilde} bilde, ${(stats.totalBytes / 1e9).toFixed(1)} GB, ${stats.missingPreviews} mangler preview`
+	);
 }
 
 registrerJobb('statistikk', beregnOgLagreStats);
