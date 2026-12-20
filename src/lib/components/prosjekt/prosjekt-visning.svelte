@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, StarIcon, XIcon } from '@lucide/svelte';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, LoaderCircleIcon, StarIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
 		Dialog,
@@ -17,26 +17,113 @@
 	import FilterBar from '#lib/components/prosjekt/filterbar.svelte';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
+	import { flip } from 'svelte/animate';
+	import { fly } from 'svelte/transition';
+	import { hentImportJobb } from '#lib/client/importjobb.svelte';
 
 	let {
 		ar,
 		navn,
 		beskrivelse,
-		images: propImages,
 		prosjektTagger
 	}: {
 		ar: number;
 		navn: string;
 		beskrivelse: string;
-		images: import('#lib/server/library/scan').LibraryImage[];
-		prosjektTagger: string[];
+		prosjektTagger: Promise<string[]>;
 	} = $props();
 
-	// svelte-ignore state_referenced_locally
-	// Effekten under synkroniserer propImages ved navigering; initialverdien trengs for SSR.
-	let images = $state<LibraryImage[]>(propImages);
+	// Bildene strømmes fortløpende fra /bilder (NDJSON): hver linje legges inn
+	// i grid-et mens skanningen går, med inngangs-animasjon — ingen full
+	// omlasting når preview-bygging/importen fortsatt pågår.
+	let images = $state<LibraryImage[]>([]);
+	let lastefeil = $state<string | null>(null);
+
+	const bildeNokkel = (image: LibraryImage) => `${image.subfolder}/${image.file}`;
+
+	/** Sett inn eller oppdater ett bilde; returnerer true ved endring. */
+	function oppdaterBilde(image: LibraryImage): boolean {
+		const nokkel = bildeNokkel(image);
+		const index = images.findIndex((gammel) => bildeNokkel(gammel) === nokkel);
+		if (index === -1) {
+			images.push(image);
+			return true;
+		}
+		const gammel = images[index];
+		if (
+			gammel.preview === image.preview &&
+			gammel.rating === image.rating &&
+			gammel.flag === image.flag &&
+			gammel.tags.join('\u0000') === image.tags.join('\u0000')
+		) {
+			return false;
+		}
+		images[index] = image;
+		return true;
+	}
+
+	const sover = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+	/** Hent /bilder-strømmen; returnerer antall endringer (nye/oppdaterte). */
+	async function hentBilder(): Promise<number> {
+		let endringer = 0;
+		try {
+			const response = await fetch(`/prosjekt/${ar}/${encodeURIComponent(navn)}/bilder`);
+			if (!response.ok || !response.body) {
+				lastefeil = 'Finner ikke prosjektet — går det å importere eller er navnet feil?';
+				return 0;
+			}
+			const reader = response.body.getReader();
+			const decoder = new TextDecoder();
+			let buffer = '';
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				let linjeSlutt: number;
+				while ((linjeSlutt = buffer.indexOf('\n')) !== -1) {
+					const linje = buffer.slice(0, linjeSlutt).trim();
+					buffer = buffer.slice(linjeSlutt + 1);
+					if (!linje) continue;
+					const data = JSON.parse(linje) as
+						| ({ ferdig?: true; feil?: string } & Partial<LibraryImage>)
+						| LibraryImage;
+					if ('feil' in data && data.feil) {
+						lastefeil = data.feil;
+						continue;
+					}
+					if ('ferdig' in data || !('file' in data)) continue;
+					if (oppdaterBilde(data as LibraryImage)) endringer += 1;
+				}
+			}
+		} catch {
+			lastefeil = 'Mistet kontakten med tjeneren under lasting av bildene.';
+		}
+		return endringer;
+	}
+
+	/**
+	 * Last én gang, og hold på polling mens importen kjører eller det kommer
+	 * endringer (nye bilder, ferske previews) — stopper når alt står stille.
+	 */
 	$effect(() => {
-		images = propImages;
+		let avbrutt = false;
+		void (async () => {
+			await hentBilder();
+			let utenEndring = 0;
+			while (!avbrutt && utenEndring < 2) {
+				await sover(3000);
+				if (avbrutt) break;
+				const importenKjorer = ['stager', 'venter-aar', 'fullforer'].includes(
+					hentImportJobb()?.fase ?? ''
+				);
+				const endringer = await hentBilder();
+				utenEndring = endringer === 0 && !importenKjorer ? utenEndring + 1 : 0;
+			}
+		})();
+		return () => {
+			avbrutt = true;
+		};
 	});
 
 	// Filtrering a la RapidRAW-filterbaren: stjerner = N og opp, flagg/flagg-av
@@ -299,12 +386,26 @@
 	<p class="feil" role="alert">Kunne ikke lagre: {saveError}</p>
 {/if}
 
-{#if visible.length === 0}
+{#if lastefeil}
+	<p class="feil" role="alert">{lastefeil} <a href="/prosjekter">Tilbake til prosjektene</a>.</p>
+{:else if visible.length === 0 && images.length === 0}
+	<p class="tomt" role="status">
+		<LoaderCircleIcon class="spin" aria-hidden="true" />
+		Laster prosjektet …
+	</p>
+{:else if visible.length === 0}
 	<p class="tomt">Ingen bilder passer filteret.</p>
 {:else}
 	<ul class="galleri">
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
-			<li class="kort" data-avvist={image.rating === -1} data-valgt={image.flag} data-vis-indeks={index}>
+			<li
+				class="kort"
+				data-avvist={image.rating === -1}
+				data-valgt={image.flag}
+				data-vis-indeks={index}
+				animate:flip={{ duration: 250 }}
+				in:fly={{ y: 12, duration: 220 }}
+			>
 				<button
 					type="button"
 					class="ramme-knapp"

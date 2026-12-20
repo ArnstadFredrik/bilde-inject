@@ -20,27 +20,29 @@ async function lesBeskrivelse(ar: string, navn: string): Promise<string> {
 }
 
 /**
- * Laster prosjektet. Skanningen (315+ sidecarer) streams som et promise slik
- * at siden rendrer umiddelbart med lasteindikator i stedet for å blokkere.
+ * Laster prosjektet. Shell-et (tittel, beskrivelse, panel, filter) svarer
+ * umiddelbart; bildene strømmes fortløpende til klienten fra /bilder
+ * (NDJSON) mens skanning/import pågår. Kun prosjekt-taggene (sidecar-scan)
+ * er et strømmet promise.
  */
 export const load: PageServerLoad = async ({ params }) => {
 	const ar = String(params.ar);
 	const navn = String(params.navn);
 
-	const prosjekt = scanProject(libraryRoot(), Number(ar), navn)
+	// Prosjekttagger = tagger som sitter på ALLE bilder (kandidater for
+	// bulk-fjerning; bulk-legg-til gjør en tag til en prosjekttag).
+	const prosjektTagger = scanProject(libraryRoot(), Number(ar), navn)
 		.then((d) => {
-			// Prosjekttagger = tagger som sitter på ALLE bilder (kandidater for
-			// bulk-fjerning; bulk-legg-til gjør en tag til en prosjekttag).
 			const prosjektTagger = d.images.length
 				? [...d.images]
 						.sort((a, b) => a.tags.length - b.tags.length)[0]
 						.tags.filter((tag) => d.images.every((image) => image.tags.includes(tag)))
 				: [];
-			return { ok: true as const, images: d.images, prosjektTagger };
+			return prosjektTagger;
 		})
-		.catch((e: unknown) => ({ ok: false as const, feil: (e as Error).message }));
+		.catch(() => [] as string[]);
 
 	const beskrivelse = await lesBeskrivelse(ar, navn);
 
-	return { year: Number(ar), name: navn, beskrivelse, prosjekt };
+	return { year: Number(ar), name: navn, beskrivelse, prosjektTagger };
 };

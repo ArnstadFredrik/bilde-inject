@@ -67,6 +67,18 @@ async function countImages(projectDir: string): Promise<number> {
 }
 
 export async function scanProject(root: string, year: number, name: string): Promise<ProjectDetail> {
+	const images: LibraryImage[] = [];
+	for await (const image of scanProjectIter(root, year, name)) {
+		images.push(image);
+	}
+	return { year, name: sanitizeProjectName(name), images };
+}
+
+/**
+ * Strømmer hvert bilde etter hvert det oppdages — brukes av NDJSON-endepunktet
+ * slik at klienten kan tegne grid-et fortløpende under skanning/import.
+ */
+export async function* scanProjectIter(root: string, year: number, name: string): AsyncGenerator<LibraryImage> {
 	if (!YEAR_RE.test(String(year))) throw new Error(`Ugyldig år: ${year}`);
 	const safeName = sanitizeProjectName(name);
 	if (!safeName || safeName !== name) throw new Error(`Ugyldig prosjektnavn: ${name}`);
@@ -74,7 +86,6 @@ export async function scanProject(root: string, year: number, name: string): Pro
 	const info = await stat(projectDir).catch(() => null);
 	if (!info?.isDirectory()) throw new Error(`Finner ikke prosjektet ${year}/${safeName}`);
 
-	const images: LibraryImage[] = [];
 	for (const subfolder of ['raw', 'bilde'] as const) {
 		const sourceDir = path.join(projectDir, subfolder);
 		const entries = await readdir(sourceDir, { withFileTypes: true }).catch(() => []);
@@ -86,15 +97,14 @@ export async function scanProject(root: string, year: number, name: string): Pro
 				.then((s) => s.isFile())
 				.catch(() => false);
 			const meta = await readSidecar(path.join(sourceDir, file));
-			images.push({
+			yield {
 				file,
 				subfolder,
 				preview: previewExists ? previewName : null,
 				rating: meta?.rating ?? 0,
 				flag: meta?.flag ?? false,
 				tags: meta?.tags ?? []
-			});
+			};
 		}
 	}
-	return { year, name: safeName, images };
 }

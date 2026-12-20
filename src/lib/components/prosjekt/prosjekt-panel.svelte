@@ -14,12 +14,12 @@
 		ar,
 		navn,
 		beskrivelse: initialBeskrivelse,
-		prosjektTagger
+		prosjektTagger: prosjektTaggerP
 	}: {
 		ar: string;
 		navn: string;
 		beskrivelse: string;
-		prosjektTagger: string[];
+		prosjektTagger: Promise<string[]>;
 	} = $props();
 
 	let open = $state(false);
@@ -31,8 +31,13 @@
 	let lagrerBeskrivelse = $state(false);
 	let beskrivelseMelding = $state('');
 
-	// svelte-ignore state_referenced_locally
-	let tagger = $state([...prosjektTagger]);
+	// Prosjekt-taggene kommer fra sidecar-skanningen (strømmet promise).
+	let tagger = $state<string[]>([]);
+	$effect(() => {
+		void prosjektTaggerP.then((t) => {
+			tagger = t;
+		});
+	});
 	let nyTag = $state('');
 	let jobberTag = $state('');
 	let tagMelding = $state('');
