@@ -432,7 +432,12 @@
 		max-width: 96rem;
 	}
 
-	.filter,
+	.filter {
+		/* Samme sentrerte blokk som header og grid — hel layout */
+		max-width: 72rem;
+		margin-inline: auto;
+	}
+
 	:global(.prosjekt-panel) {
 		/* Bredde til grid-et, men panel og filter trenger ikke 96 rem —
 		   inputs på en halv meter er ukomfortable. */
@@ -458,6 +463,9 @@
 	}
 
 	.prosjekt-header {
+		/* Samme sentrerte blokk som bilde-grid-et */
+		max-width: 72rem;
+		margin-inline: auto;
 		margin-block-end: 1rem;
 	}
 
