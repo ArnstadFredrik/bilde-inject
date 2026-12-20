@@ -99,15 +99,17 @@
 	<p class="laster-prosjekter" role="status" transition:fade={{ duration: 150 }}>
 		Laster prosjekter fra biblioteket …
 	</p>
-{:else if data.indekserer}
-	<p class="laster-prosjekter" role="status" transition:fade={{ duration: 150 }}>
-		Indekserer biblioteket — nye prosjekter vises fortløpende …
-	</p>
-{:else if data.projects.length === 0}
-	<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
-{:else if filtrert.length === 0}
-	<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok}».</p>
 {:else}
+	{#if data.indekserer}
+		<p class="laster-prosjekter" role="status" transition:fade={{ duration: 150 }}>
+			Indekserer biblioteket — nye prosjekter vises fortløpende …
+		</p>
+	{/if}
+	{#if data.projects.length === 0}
+		<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
+	{:else if filtrert.length === 0}
+		<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok}».</p>
+	{:else}
 	{#each grupper as gruppe, gruppeIndex (gruppe.aar)}
 		<div class="gruppe-innpakning" in:fade={{ duration: 180 }} out:fade={{ duration: 140 }}>
 			<ArsGruppe
@@ -132,6 +134,7 @@
 			</ArsGruppe>
 		</div>
 	{/each}
+	{/if}
 {/if}
 
 <style>
