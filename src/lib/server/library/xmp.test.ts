@@ -31,13 +31,14 @@ describe('xmp-sidecar', () => {
 		expect(content).toContain('<rdf:Bag/>');
 	});
 
-	it('holder xmpDM:pick i sync med ratingen (Adobe Dynamic Media-konvensjonen)', async () => {
+	it('holder xmpDM:pick i sync med flagget (Adobe Dynamic Media-konvensjonen)', async () => {
 		const image = await makeImage('pick.jpg');
-		await writeSidecar(image, { rating: 5, tags: [] });
+		await writeSidecar(image, { rating: 2, tags: [], flag: true });
 		let content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
 		expect(content).toContain('xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"');
-		expect(content).toMatch(/xmp:Rating="5"[^>]*xmpDM:pick="1"/s);
-		await writeSidecar(image, { rating: -1, tags: [] });
+		expect(content).toMatch(/xmp:Rating="2"/);
+		expect(content).toMatch(/xmpDM:pick="1"/);
+		await writeSidecar(image, { rating: -1, tags: [], flag: false });
 		content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
 		expect(content).toMatch(/xmp:Rating="-1"/);
 		expect(content).toMatch(/xmpDM:pick="-1"/);
@@ -47,7 +48,7 @@ describe('xmp-sidecar', () => {
 		expect(content).toMatch(/xmpDM:pick="0"/);
 	});
 
-	it('leser RapidRAW-flagg: xmpDM:pick=1 → valgt (5), pick=-1 → avvis, men rating vinner', async () => {
+	it('leser RapidRAW-flagg: pick=1 → flagg uavhengig av stjerner, pick=-1 → avvis', async () => {
 		const rapidraw = (pick: string, rating: string) => `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -66,20 +67,20 @@ describe('xmp-sidecar', () => {
 </x:xmpmeta>
 <?xpacket end="w"?>`;
 
-		// Plukket i RapidRAW → vises som valgt i appen
+		// Plukket i RapidRAW → flagg, stjernene urørt
 		const plukket = await makeImage('plukket.jpg');
 		await writeFile(sidecarPath(plukket), rapidraw('1', '0'), 'utf8');
-		expect(await readSidecar(plukket)).toMatchObject({ rating: 5 });
+		expect(await readSidecar(plukket)).toMatchObject({ rating: 0, flag: true });
 
-		// Avvist i RapidRAW → vises som avvist i appen
+		// Avvist i RapidRAW → avvist i appen
 		const avvist = await makeImage('rapidraw-avvist.jpg');
 		await writeFile(sidecarPath(avvist), rapidraw('-1', '0'), 'utf8');
-		expect(await readSidecar(avvist)).toMatchObject({ rating: -1 });
+		expect(await readSidecar(avvist)).toMatchObject({ rating: -1, flag: false });
 
-		// Eksplisitt stjernerating vinner over flagget
+		// Plukket med stjerner: både flagg og stjerner bevares
 		const medStjerner = await makeImage('stjerner.jpg');
 		await writeFile(sidecarPath(medStjerner), rapidraw('1', '3'), 'utf8');
-		expect(await readSidecar(medStjerner)).toMatchObject({ rating: 3 });
+		expect(await readSidecar(medStjerner)).toMatchObject({ rating: 3, flag: true });
 	});
 
 	it('oppdaterer pick-attributten i en RapidRAW-sidecar uten å ødelegge strukturen', async () => {
@@ -113,7 +114,7 @@ describe('xmp-sidecar', () => {
 	it('leser rating og tags igjen (roundtrip vår egen mal)', async () => {
 		const image = await makeImage('b.jpg');
 		await writeSidecar(image, { rating: 4, tags: ['familie', 'høsttur'] });
-		expect(await readSidecar(image)).toEqual({ rating: 4, tags: ['familie', 'høsttur'] });
+		expect(await readSidecar(image)).toMatchObject({ rating: 4, tags: ['familie', 'høsttur'], flag: false });
 	});
 
 	it('oppdaterer rating/tags i en Lightroom-aktig sidecar uten å ødelegge resten', async () => {
@@ -141,7 +142,7 @@ describe('xmp-sidecar', () => {
 		await writeSidecar(image, { rating: 5, tags: ['utvalgt'] });
 
 		const meta = await readSidecar(image);
-		expect(meta).toEqual({ rating: 5, tags: ['utvalgt'] });
+		expect(meta).toMatchObject({ rating: 5, tags: ['utvalgt'] });
 		const content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
 		expect(content).toContain('crs:Exposure2012="+0.35"');
 		expect(content).not.toContain('gammel');
@@ -151,7 +152,7 @@ describe('xmp-sidecar', () => {
 		const image = await makeImage('d.jpg');
 		const tags = ['brønn & båt', 'årstid <vinter>', 'Olsen "hytte"'];
 		await writeSidecar(image, { rating: 3, tags });
-		expect(await readSidecar(image)).toEqual({ rating: 3, tags });
+		expect(await readSidecar(image)).toMatchObject({ rating: 3, tags });
 	});
 
 	it('støtter element-form av xmp:Rating', async () => {
@@ -160,9 +161,9 @@ describe('xmp-sidecar', () => {
 			.replace('xmp:Rating="0"', '')
 			.replace(/xmp:MetadataDate/, 'xmp:MetadataDate');
 		await writeFile(sidecarPath(image), elementForm.replace('<dc:subject>', '<xmp:Rating>2</xmp:Rating><dc:subject>'), 'utf8');
-		expect(await readSidecar(image)).toEqual({ rating: 2, tags: [] });
+		expect(await readSidecar(image)).toMatchObject({ rating: 2, tags: [] });
 		await writeSidecar(image, { rating: 1, tags: [] });
-		expect(await readSidecar(image)).toEqual({ rating: 1, tags: [] });
+		expect(await readSidecar(image)).toMatchObject({ rating: 1, tags: [] });
 	});
 
 	it('nekter å skrive sidecar når bildefilen ikke finnes', async () => {
@@ -180,10 +181,10 @@ describe('xmp-sidecar', () => {
 	it('avvis-flagget (-1) roundtrips og leses tilbake', async () => {
 		const image = await makeImage('avvist.jpg');
 		await writeSidecar(image, { rating: -1, tags: [] });
-		expect(await readSidecar(image)).toEqual({ rating: -1, tags: [] });
+		expect(await readSidecar(image)).toMatchObject({ rating: -1, tags: [] });
 		// Fjern avvis ved å sette rating igjen
 		await writeSidecar(image, { rating: 3, tags: [] });
-		expect(await readSidecar(image)).toEqual({ rating: 3, tags: [] });
+		expect(await readSidecar(image)).toMatchObject({ rating: 3, tags: [] });
 	});
 
 	it('readSidecar gir null når sidecar mangler', async () => {

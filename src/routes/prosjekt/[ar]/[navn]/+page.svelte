@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, StarIcon, XIcon } from '@lucide/svelte';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, StarIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
 		Dialog,
@@ -13,6 +13,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
+	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
 	import type { PageProps } from './$types';
 
@@ -25,21 +26,25 @@
 		images = data.images;
 	});
 
-	// Filtrering: minimums-rating og «må ha alle disse taggene». Avviste bilder
-	// blir stående i grid-et (med «Avvist»-merke) — de skjules ikke automatisk.
+	// Filtrering: visning av avviste/valgte og minimums-stjerner. «Valgt» er
+	// nå plukkflagget (uavhengig av stjernene).
 	let minRating = $state(0);
 	let tagFilter = $state<string[]>([]);
+	let visAvviste = $state(true);
+	let visValgte = $state(true);
 
 	const allTags = $derived(
 		[...new Set(images.flatMap((image) => image.tags))].sort((a, b) => a.localeCompare(b, 'nb'))
 	);
 	const avvisteCount = $derived(images.filter((image) => image.rating === -1).length);
-	const valgteCount = $derived(images.filter((image) => image.rating === 5).length);
+	const valgteCount = $derived(images.filter((image) => image.flag).length);
 	const manglendePreviews = $derived(images.filter((image) => !image.preview).length);
 	const visible = $derived(
 		images.filter((image) => {
-			const passerRating = image.rating === -1 || image.rating >= minRating;
-			return passerRating && tagFilter.every((tag) => image.tags.includes(tag));
+			if (image.rating === -1) return visAvviste && tagFilter.every((tag) => image.tags.includes(tag));
+			if (image.rating < minRating) return false;
+			if (image.flag && !visValgte) return false;
+			return tagFilter.every((tag) => image.tags.includes(tag));
 		})
 	);
 	const selectedCount = $derived(images.filter((image) => image.rating >= 3).length);
@@ -71,10 +76,11 @@
 	let saveError = $state('');
 	let savingCount = $state(0);
 
-	async function persist(image: LibraryImage, rating: number, tags: string[]) {
-		const before = { rating: image.rating, tags: [...image.tags] };
+	async function persist(image: LibraryImage, rating: number, tags: string[], flag = image.flag) {
+		const before = { rating: image.rating, tags: [...image.tags], flag: image.flag };
 		image.rating = rating;
 		image.tags = tags;
+		image.flag = flag;
 		savingCount++;
 		try {
 			const response = await fetch(
@@ -82,7 +88,7 @@
 				{
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ file: image.file, subfolder: image.subfolder, rating, tags })
+					body: JSON.stringify({ file: image.file, subfolder: image.subfolder, rating, tags, flag })
 				}
 			);
 			if (!response.ok) {
@@ -93,6 +99,7 @@
 		} catch (e) {
 			image.rating = before.rating;
 			image.tags = before.tags;
+			image.flag = before.flag;
 			saveError = (e as Error).message;
 		} finally {
 			savingCount--;
@@ -112,27 +119,30 @@
 	}
 
 	function toggleAvvis(image: LibraryImage) {
-		void persist(image, image.rating === -1 ? 0 : -1, image.tags);
+		// Avvis: rating −1 og pick −1 — flagget fjernes.
+		const setter = image.rating !== -1;
+		void persist(image, -1, image.tags, false);
+		return setter;
 	}
 
-	// Behold/velg: rating 5. Toggling av — rating 0.
+	// Behold/velg: sett plukkflagget — stjernene røres ikke. Flagging av et
+	// avvist bilde opphever avvisningen (rating tilbake til 0).
 	function toggleBehold(image: LibraryImage) {
-		void persist(image, image.rating === 5 ? 0 : 5, image.tags);
+		const setter = !image.flag;
+		const rating = image.rating === -1 ? 0 : image.rating;
+		void persist(image, rating, image.tags, setter);
+		return setter;
 	}
 
 	// Utvelgelsesflyt: avvis og behold flytter automatisk videre til neste
 	// bilde i storvisningen (kun når handlingen SETTER tilstanden, ikke ved
 	// angrering). Avviste forblir i grid-et.
 	function avvisOgGaaVidere(image: LibraryImage) {
-		const setter = image.rating !== -1;
-		toggleAvvis(image);
-		if (setter) stepViewer(1);
+		if (toggleAvvis(image)) stepViewer(1);
 	}
 
 	function beholdOgGaaVidere(image: LibraryImage) {
-		const setter = image.rating !== 5;
-		toggleBehold(image);
-		if (setter) stepViewer(1);
+		if (toggleBehold(image)) stepViewer(1);
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -161,9 +171,16 @@
 	<PreviewGenerering ar={String(data.year)} navn={data.name} manglende={manglendePreviews} />
 {/if}
 
+<ProsjektPanel
+	ar={String(data.year)}
+	navn={data.name}
+	beskrivelse={data.beskrivelse}
+	prosjektTagger={data.prosjektTagger}
+/>
+
 <section class="filter" aria-label="Filtrering">
 	<label class="filter-rating">
-		Min. rating
+		Min. stjerner
 		<select bind:value={minRating}>
 			<option value={0}>Alle</option>
 			<option value={1}>1★ og opp</option>
@@ -173,9 +190,17 @@
 			<option value={5}>5★</option>
 		</select>
 	</label>
+	<label class="filter-bryter">
+		<input type="checkbox" bind:checked={visValgte} />
+		Vis valgte
+	</label>
+	<label class="filter-bryter">
+		<input type="checkbox" bind:checked={visAvviste} />
+		Vis avviste
+	</label>
 	{#if avvisteCount > 0 || valgteCount > 0}
 		<span class="tellelinje">
-			{#if valgteCount > 0}<span class="valgt-teller">✓ {valgteCount} valgt</span>{/if}
+			{#if valgteCount > 0}<span class="valgt-teller">⚑ {valgteCount} valgt</span>{/if}
 			{#if avvisteCount > 0}<span class="avvist-teller">✗ {avvisteCount} avvist</span>{/if}
 		</span>
 	{/if}
@@ -209,7 +234,7 @@
 {:else}
 	<ul class="galleri">
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
-			<li class="kort" data-avvist={image.rating === -1}>
+			<li class="kort" data-avvist={image.rating === -1} data-valgt={image.flag}>
 				<button
 					type="button"
 					class="ramme-knapp"
@@ -240,6 +265,9 @@
 								<StarIcon aria-hidden="true" />
 							</RatingItem>
 						</Rating>
+					{/if}
+					{#if image.flag}
+						<span class="flagg-merke" title="Valgt (plukkflagg)"><FlagIcon aria-hidden="true" /> Valgt</span>
 					{/if}
 					{#if image.tags.length > 0}
 						<span class="kort-tags">
@@ -289,9 +317,9 @@
 						<span class="felt-leder" id="avvis-leder">Avvis / behold</span>
 						<div class="valg-knapper">
 							<AvvisKnapp avvist={current.rating === -1} onToggle={() => avvisOgGaaVidere(current)} />
-							<BeholdKnapp valgt={current.rating === 5} onToggle={() => beholdOgGaaVidere(current)} />
+							<BeholdKnapp valgt={current.flag} onToggle={() => beholdOgGaaVidere(current)} />
 						</div>
-						<span class="hint">x avviser, v beholder — begge går videre til neste bilde</span>
+						<span class="hint">x avviser, v flagger — begge går videre til neste bilde. Flagget rører ikke stjernene.</span>
 					</div>
 
 					<div class="felt">
@@ -360,6 +388,15 @@
 		font-size: 0.85rem;
 	}
 
+	.filter-bryter {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+		font-size: 0.9rem;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
 	.valgt-teller {
 		color: light-dark(#15803d, #4ade80);
 	}
@@ -374,6 +411,24 @@
 
 	.kort[data-avvist='true'] .ramme {
 		outline: 2px solid light-dark(#b91c1c, #f87171);
+	}
+
+	.kort[data-valgt='true'] .ramme {
+		outline: 2px solid light-dark(#15803d, #4ade80);
+	}
+
+	.flagg-merke {
+		display: inline-flex;
+		gap: 0.25rem;
+		align-items: center;
+		font-size: 0.8rem;
+		color: light-dark(#15803d, #4ade80);
+		white-space: nowrap;
+	}
+
+	.flagg-merke :global(svg) {
+		width: 0.8rem;
+		height: 0.8rem;
 	}
 
 	.valg-knapper {

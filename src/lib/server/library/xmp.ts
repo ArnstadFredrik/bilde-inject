@@ -1,8 +1,11 @@
 import { open, readFile, stat, writeFile } from 'node:fs/promises';
 
 export interface ImageMeta {
+	/** −1 = avvis, 0–5 = stjerner. */
 	rating: number;
 	tags: string[];
+	/** Plukkflagg (xmpDM:pick=1) — uavhengig av stjernene. */
+	flag?: boolean;
 }
 
 /** Normaliserer tags: trimmet, uten tomme. */
@@ -41,6 +44,7 @@ function bagXml(tags: string[]): string {
 
 export function sidecarTemplate(meta: ImageMeta, now: Date): string {
 	const rating = clampRating(meta.rating);
+	const flag = meta.flag ?? false;
 	return `${BOM}<?xpacket begin="${BOM}" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -50,7 +54,7 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
     xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
    xmp:Rating="${rating}"
    xmp:MetadataDate="${now.toISOString()}"
-   xmpDM:pick="${pickForRating(rating)}">
+   xmpDM:pick="${pickForMeta(rating, flag)}">
    <dc:subject>
     ${bagXml(meta.tags)}
    </dc:subject>
@@ -63,13 +67,12 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
 
 /**
  * xmpDM:pick er Adobes Dynamic Media-plukkflagg (samme konvensjon som
- * RapidRAW og digiKam leser): 1 = plukket, −1 = avvist, 0 = ikke plukket.
- * Vår modell: rating 5 («behold») → plukket, rating −1 («avvis») → avvist.
+ * RapidRAW og digiKam leser): 1 = plukket, −1 = avvist, 0 = hverken eller.
+ * Avvis (rating −1) vinner over flagget; flagget er uavhengig av stjernene.
  */
-function pickForRating(rating: number): number {
-	if (rating === 5) return 1;
+function pickForMeta(rating: number, flag: boolean): number {
 	if (rating === -1) return -1;
-	return 0;
+	return flag ? 1 : 0;
 }
 
 function clampRating(rating: number): number {
@@ -96,7 +99,7 @@ export async function writeSidecar(imagePath: string, meta: ImageMeta): Promise<
 		if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null;
 		throw error;
 	});
-	const normalized: ImageMeta = { rating, tags: normalizeTags(meta.tags) };
+	const normalized: ImageMeta = { rating, tags: normalizeTags(meta.tags), flag: meta.flag ?? false };
 	if (handle) {
 		const template = sidecarTemplate(normalized, new Date());
 		await handle.writeFile(template, 'utf8');
@@ -109,9 +112,10 @@ export async function writeSidecar(imagePath: string, meta: ImageMeta): Promise<
 	return target;
 }
 
-/** Erstatter kun xmp:Rating og dc:subject i en eksisterende XMP-pakke. */
+/** Erstatter kun xmp:Rating, xmpDM:pick og dc:subject i en eksisterende XMP-pakke. */
 export function applyMeta(xmp: string, meta: ImageMeta, source: string): string {
 	const rating = clampRating(meta.rating);
+	const flag = meta.flag ?? false;
 	let result = xmp;
 
 	if (/xmp:Rating="-?[0-9]"/.test(result)) {
@@ -127,10 +131,10 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 		throw new Error(`Kan ikke sette rating i sidecar for ${source}: ukjent XMP-struktur`);
 	}
 
-	// Hold xmpDM:pick i sync med ratingen (Adobe Dynamic Media-konvensjon,
-	// lest av bl.a. RapidRAW og digiKam). Eksisterende attributt erstattes,
-	// manglende settes inn etter xmp:Rating.
-	const pick = pickForRating(rating);
+	// Hold xmpDM:pick i sync (Adobe Dynamic Media-konvensjon, lest av bl.a.
+	// RapidRAW og digiKam): avvis → −1, flagg → 1, ellers 0. Eksisterende
+	// attributt erstattes, manglende settes inn etter xmp:Rating.
+	const pick = pickForMeta(rating, flag);
 	if (/xmpDM:pick="-?[0-9]"/.test(result)) {
 		result = result.replace(/xmpDM:pick="-?[0-9]"/, `xmpDM:pick="${pick}"`);
 	} else if (/xmp:Rating="-?[0-9]"/.test(result)) {
@@ -148,7 +152,7 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 	return result;
 }
 
-/** Leser rating og tags fra sidecaren, eller null hvis den ikke finnes. */
+/** Leser rating, flagg og tags fra sidecaren, eller null hvis den ikke finnes. */
 export async function readSidecar(imagePath: string): Promise<ImageMeta | null> {
 	const content = await readFile(sidecarPath(imagePath), 'utf8').catch(() => null);
 	if (content === null) return null;
@@ -160,13 +164,14 @@ export async function readSidecar(imagePath: string): Promise<ImageMeta | null> 
 	else if (elementMatch) rating = Number(elementMatch[1]);
 
 	// xmpDM:pick (Adobe Dynamic Media / RapidRAW / digiKam-konvensjon):
-	// 1 = plukket, −1 = avvist. Gjelder bare når stjernene er nøytrale (0),
-	// slik at eksplisitt rating fra oss vinner over flagget.
+	// 1 = plukket, −1 = avvist. Plukkflagget gjelder ikke for avviste bilder;
+	// pick=−1 betyr avvist selv om Rating sier stjerner.
+	let flag = false;
 	const pickMatch = content.match(/xmpDM:pick="(-?[0-9])"/);
-	if (pickMatch && rating === 0) {
+	if (pickMatch) {
 		const pick = Number(pickMatch[1]);
-		if (pick === 1) rating = 5;
-		else if (pick === -1) rating = -1;
+		if (pick === -1) rating = -1;
+		else if (pick === 1 && rating !== -1) flag = true;
 	}
 
 	const tags: string[] = [];
@@ -176,5 +181,5 @@ export async function readSidecar(imagePath: string): Promise<ImageMeta | null> 
 			tags.push(unescapeXml(item[1].trim()));
 		}
 	}
-	return { rating, tags };
+	return { rating, tags, flag };
 }

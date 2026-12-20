@@ -14,7 +14,10 @@ export interface LibraryImage {
 	file: string;
 	subfolder: 'raw' | 'bilde';
 	preview: string | null;
+	/** −1 = avvis, 0–5 = stjerner. */
 	rating: number;
+	/** Plukkflagg (xmpDM:pick=1) — uavhengig av rating. */
+	flag: boolean;
 	tags: string[];
 }
 
@@ -88,6 +91,7 @@ export async function scanProject(root: string, year: number, name: string): Pro
 				subfolder,
 				preview: previewExists ? previewName : null,
 				rating: meta?.rating ?? 0,
+				flag: meta?.flag ?? false,
 				tags: meta?.tags ?? []
 			});
 		}

@@ -9,9 +9,10 @@ interface MetaBody {
 	subfolder?: unknown;
 	rating?: unknown;
 	tags?: unknown;
+	flag?: unknown;
 }
 
-/** Oppdaterer rating og tags for ett bilde via sidecaren (xmp.ts). */
+/** Oppdaterer rating, flagg og tags for ett bilde via sidecaren (xmp.ts). */
 export const POST: RequestHandler = async ({ params, request }) => {
 	let projectDir: string;
 	try {
@@ -35,6 +36,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string')) {
 		error(400, 'Tags må være en liste av tekster');
 	}
+	const flag = body.flag === true;
 
 	let imagePath: string;
 	try {
@@ -44,9 +46,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	}
 
 	try {
-		await writeSidecar(imagePath, { rating, tags: tags as string[] });
+		await writeSidecar(imagePath, { rating, tags: tags as string[], flag });
 	} catch (e) {
 		error(400, (e as Error).message);
 	}
-	return json({ ok: true, file, subfolder, rating, tags });
+	return json({ ok: true, file, subfolder, rating, flag, tags });
 };

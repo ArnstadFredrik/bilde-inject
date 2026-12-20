@@ -49,12 +49,12 @@ describe('vedlikeholdProsjekt', () => {
 
 		// Eksisterende sidecar er urørt — rating 3 er bevart, ikke nullstilt
 		expect(await readFile(path.join(projectDir, 'bilde', 'a.jpg.xmp'), 'utf8')).toBe(sidecarFoer);
-		expect(await readSidecar(path.join(projectDir, 'bilde', 'a.jpg'))).toEqual({
+		expect(await readSidecar(path.join(projectDir, 'bilde', 'a.jpg'))).toMatchObject({
 			rating: 3,
 			tags: ['familie']
 		});
 		// Manglende sidecar er laget med rating 0
-		expect(await readSidecar(path.join(projectDir, 'bilde', 'b.jpg'))).toEqual({
+		expect(await readSidecar(path.join(projectDir, 'bilde', 'b.jpg'))).toMatchObject({
 			rating: 0,
 			tags: []
 		});
