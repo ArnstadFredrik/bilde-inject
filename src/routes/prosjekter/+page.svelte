@@ -64,6 +64,8 @@
 		display: flex;
 		align-items: center;
 		margin-block-end: 1.25rem;
+		/* Søkefeltet trenger ikke hele bredden (shadcn-toolbar-konvensjonen) */
+		max-width: 28rem;
 	}
 
 	.sokelinje :global(.sok-ikon) {

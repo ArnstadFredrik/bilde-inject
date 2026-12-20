@@ -106,7 +106,7 @@
 		/>
 		<Button type="button" onclick={() => void settTag(nyTag.trim(), 'legg-til')} disabled={jobberTag !== '' || !nyTag.trim()}>
 			<PlusIcon aria-hidden="true" />
-			På alle ({beskrivelse ? '' : ''}alle bilder)
+			På alle bilder
 		</Button>
 		{#if tagger.length > 0}
 			<span class="chips">

@@ -45,10 +45,12 @@ h1 {
 	flex-direction: column;
 	gap: 0.25rem;
 	align-items: center;
-	padding: 1rem 1rem;
+	padding: 1.5rem 1rem;
 	border: 1px dashed currentcolor;
 	border-radius: 0.5rem;
 	text-align: center;
+	/* Full bredde i main: dropsonen er sideens hovedhandling */
+	width: 100%;
 }
 
 [data-slot='file-input-dropzone'][data-drag-accept] {

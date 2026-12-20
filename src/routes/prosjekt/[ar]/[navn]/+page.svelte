@@ -217,10 +217,14 @@
 		{/each}
 	</div>
 	<p class="hint filtr-status">
-		{visible.length} av {images.length} vist ·
-		{selectedCount} på {minRating >= 3 ? 'filtret' : 'rating ≥ 3'} skal videre til redigering
-		{#if minRating < 3}
-			<button type="button" class="link-knapp" onclick={() => (minRating = 3)}>Vis kun disse</button>
+		{visible.length} av {images.length} vist
+		{#if selectedCount > 0}
+			<span class="filtr-videre">
+				· {selectedCount} på {minRating >= 3 ? 'filtret' : 'rating ≥ 3'} skal videre til redigering
+				{#if minRating < 3}
+					<button type="button" class="link-knapp" onclick={() => (minRating = 3)}>Vis kun disse</button>
+				{/if}
+			</span>
 		{/if}
 	</p>
 </section>
@@ -353,6 +357,13 @@
 <style>
 	:global(main:has(.prosjekt-header)) {
 		max-width: 96rem;
+	}
+
+	.filter,
+	:global(.prosjekt-panel) {
+		/* Bredde til grid-et, men panel og filter trenger ikke 96 rem —
+		   inputs på en halv meter er ukomfortable. */
+		max-width: 64rem;
 	}
 
 	.prosjekt-header {
