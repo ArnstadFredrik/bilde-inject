@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { BanIcon, FilterIcon, FlagIcon, FlagOffIcon, StarIcon } from '@lucide/svelte';
+	import { haptikk } from '#lib/client/haptikk';
 
 	let {
 		minRating = $bindable(0),
@@ -15,15 +16,18 @@
 
 	function velgStjerne(n: number) {
 		// Samme stjerne igjen fjerner filteret
+		haptikk('selection');
 		minRating = minRating === n ? 0 : n;
 	}
 
 	function velgFlag(modus: 'flagget' | 'uflagget') {
 		// Flagg og uflagget er gjensidig eksklusive; samme valg igjen = alle
+		haptikk('selection');
 		flagModus = flagModus === modus ? 'alle' : modus;
 	}
 
 	function nullstill() {
+		haptikk('soft');
 		minRating = 0;
 		flagModus = 'alle';
 		visAvviste = false;

@@ -5,6 +5,7 @@
 	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
 	import { StarIcon } from '@lucide/svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
+	import { haptikk } from '#lib/client/haptikk';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -58,6 +59,7 @@
 		const neste = indeks + delta;
 		if (neste < 0 || neste >= visible.length) return;
 		indeks = neste;
+		haptikk('light');
 		nullstillZoom();
 		oppdaterUrl();
 	}
@@ -118,6 +120,7 @@
 
 	// Avvis og flagg uten auto-navigering — på mobil navigerer brukeren selv.
 	function toggleAvvis(image: LibraryImage) {
+		haptikk('medium');
 		void persist(image, image.rating === -1 ? 0 : -1, image.tags, false);
 	}
 	function toggleBehold(image: LibraryImage) {
@@ -230,7 +233,10 @@
 		const naa = Date.now();
 		if (bevegelse < 15 && naa - sisteTapTid < 350 && Math.hypot(x - sisteTapX, y - sisteTapY) < 40) {
 			sisteTapTid = 0;
-			if (current && toggleBehold(current)) visFlaggAnimasjon();
+			if (current && toggleBehold(current)) {
+				visFlaggAnimasjon();
+				haptikk('success');
+			}
 			return;
 		}
 		if (bevegelse < 15) {
@@ -244,6 +250,7 @@
 		}
 		// Sveip nedover lukker visningen (tilbake til grid-et)
 		if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+			haptikk('soft');
 			void tilbake();
 		}
 	}
@@ -324,7 +331,10 @@
 					<Rating
 						value={current.rating === -1 ? 0 : current.rating}
 						deselectable
-						onValueChange={(value) => void persist(current, value ?? 0, current.tags)}
+						onValueChange={(value) => {
+							haptikk('selection');
+							void persist(current, value ?? 0, current.tags);
+						}}
 					>
 						<RatingItem><StarIcon aria-hidden="true" /></RatingItem>
 					</Rating>
@@ -334,7 +344,10 @@
 					class="ikonknapp flagg"
 					aria-pressed={current.flag}
 					aria-label={current.flag ? 'Fjern flagg' : 'Flagg bildet'}
-					onclick={() => toggleBehold(current)}
+					onclick={() => {
+						haptikk('success');
+						toggleBehold(current);
+					}}
 				>
 					<FlagIcon aria-hidden="true" />
 				</button>

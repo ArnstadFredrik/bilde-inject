@@ -1,38 +1,60 @@
 <script lang="ts">
 	import { ChevronDownIcon } from '@lucide/svelte';
-	import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
 	import type { Snippet } from 'svelte';
 
 	let {
 		aar,
 		antall,
-		apen = false,
+		tvungenApen = false,
 		children
 	}: {
 		aar: number;
 		antall: number;
-		apen?: boolean;
+		/** Søk aktivt: folden tvinges åpen slik treffene er synlige. */
+		tvungenApen?: boolean;
 		children: Snippet;
 	} = $props();
+
+	let apen = $state(false);
+
+	// Søk tvinger folden åpen; når søket fjernes beholder brukeren valget.
+	$effect(() => {
+		if (tvungenApen) apen = true;
+	});
+
+	const panelId = $derived(`ars-panel-${aar}`);
 </script>
 
-<div class="gruppe">
-	<Collapsible defaultOpen={apen}>
-		<CollapsibleTrigger class="tigger">
-			<span class="aar">{aar}</span>
-			<span class="antall">{antall} {antall === 1 ? 'prosjekt' : 'prosjekter'}</span>
-			<ChevronDownIcon class="chevron" aria-hidden="true" />
-		</CollapsibleTrigger>
-		<CollapsiblePanel>
+<section class="ars">
+	<button
+		type="button"
+		class="tigger"
+		aria-expanded={apen}
+		aria-controls={panelId}
+		onclick={() => (apen = !apen)}
+	>
+		<span class="aar">{aar}</span>
+		<span class="antall">{antall} {antall === 1 ? 'prosjekt' : 'prosjekter'}</span>
+		<ChevronDownIcon class="chevron" aria-hidden="true" />
+	</button>
+
+	<!-- Høyde-animering med grid-rows-trikset: 0fr → 1fr -->
+	<div class="panel {apen ? 'apen' : ''}" id={panelId}>
+		<div class="innhold">
 			<div class="liste">
 				{@render children()}
 			</div>
-		</CollapsiblePanel>
-	</Collapsible>
-</div>
+		</div>
+	</div>
+</section>
 
 <style>
-	.gruppe :global(button.tigger) {
+	.ars {
+		border-block-end: 1px solid var(--ui-border);
+		padding-block-end: 0.25rem;
+	}
+
+	.tigger {
 		display: flex;
 		gap: 0.75rem;
 		align-items: center;
@@ -47,31 +69,46 @@
 		text-align: left;
 	}
 
-	.gruppe :global(button.tigger:hover) {
+	.tigger:hover {
 		background: var(--ui-muted);
 		border-radius: var(--ui-radius);
 	}
 
-	.gruppe :global(button.tigger svg.chevron) {
+	.tigger :global(svg.chevron) {
 		width: 1rem;
 		height: 1rem;
 		margin-inline-start: auto;
-		transition: transform 0.15s ease;
+		transition: transform 0.2s ease;
 	}
 
-	.gruppe :global(button.tigger[aria-expanded='true'] svg.chevron) {
+	.tigger[aria-expanded='true'] :global(svg.chevron) {
 		transform: rotate(180deg);
 	}
 
-	.gruppe :global(.antall) {
+	.antall {
 		font-weight: 400;
 		font-size: 0.85rem;
 		opacity: 0.7;
 	}
 
+	.panel {
+		display: grid;
+		grid-template-rows: 0fr;
+		transition: grid-template-rows 0.25s ease;
+	}
+
+	.panel.apen {
+		grid-template-rows: 1fr;
+	}
+
+	.innhold {
+		overflow: hidden;
+		min-height: 0;
+	}
+
 	.liste {
 		display: grid;
 		gap: 0.75rem;
-		padding-block: 0.25rem 0.75rem;
+		padding-block: 0.5rem 0.75rem;
 	}
 </style>

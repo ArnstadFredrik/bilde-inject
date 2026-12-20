@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
 	import { SearchIcon } from '@lucide/svelte';
 	import { Input } from '@ui-sdk/svelte/input';
 	import ArsGruppe from '#lib/components/prosjekt/ars-gruppe.svelte';
@@ -8,13 +10,27 @@
 
 	let sok = $state('');
 
-	const filtrert = $derived(
-		data.projects.filter((project) => {
-			const sokt = sok.trim().toLowerCase();
-			if (!sokt) return true;
-			return project.name.toLowerCase().includes(sokt) || String(project.year).includes(sokt);
-		})
-	);
+	/** Fuzzy: delstreng eller tegn i rekkefølge (subsekvens), på navn eller år. */
+	function subsekvens(tekst: string, sokt: string): boolean {
+		let i = 0;
+		for (const tegn of sokt) {
+			i = tekst.indexOf(tegn, i);
+			if (i === -1) return false;
+			i += 1;
+		}
+		return true;
+	}
+
+	function matcher(name: string, year: number, sokt: string): boolean {
+		if (!sokt) return true;
+		const navn = name.toLowerCase();
+		const aar = String(year);
+		return navn.includes(sokt) || aar.includes(sokt) || subsekvens(navn, sokt) || subsekvens(aar, sokt);
+	}
+
+	const sokt = $derived(sok.trim().toLowerCase());
+
+	const filtrert = $derived(data.projects.filter((project) => matcher(project.name, project.year, sokt)));
 
 	// Grupper per år i data-rekkefølge (årene er allerede sortert nyeste først)
 	const grupper = $derived.by(() => {
@@ -26,6 +42,8 @@
 		}
 		return [...map.entries()].map(([aar, prosjekter]) => ({ aar, prosjekter }));
 	});
+
+	const sokAktiv = $derived(sokt.length > 0);
 </script>
 
 <h1>Prosjekter</h1>
@@ -42,19 +60,26 @@
 {#if data.projects.length === 0}
 	<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
 {:else if filtrert.length === 0}
-	<p class="tomt">Ingen prosjekter matcher «{sok}».</p>
+	<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok}».</p>
 {:else}
 	{#each grupper as gruppe (gruppe.aar)}
-		<ArsGruppe aar={gruppe.aar} antall={gruppe.prosjekter.length} apen={sok.trim().length > 0}>
-			{#each gruppe.prosjekter as project (project.href)}
-				<a class="prosjektlenke" href={project.href}>
-					<span class="navn">{project.name}</span>
-					<span class="antall"
-						>{project.imageCount} {project.imageCount === 1 ? 'bilde' : 'bilder'}</span
+		<div class="gruppe-innpakning" in:fade={{ duration: 180 }} out:fade={{ duration: 140 }}>
+			<ArsGruppe aar={gruppe.aar} antall={gruppe.prosjekter.length} tvungenApen={sokAktiv}>
+				{#each gruppe.prosjekter as project (project.href)}
+					<a
+						class="prosjektlenke"
+						href={project.href}
+						animate:flip={{ duration: 200 }}
+						transition:fade={{ duration: 150 }}
 					>
-				</a>
-			{/each}
-		</ArsGruppe>
+						<span class="navn">{project.name}</span>
+						<span class="antall"
+							>{project.imageCount} {project.imageCount === 1 ? 'bilde' : 'bilder'}</span
+						>
+					</a>
+				{/each}
+			</ArsGruppe>
+		</div>
 	{/each}
 {/if}
 
@@ -79,6 +104,10 @@
 
 	.sokelinje :global([data-slot='input']) {
 		padding-inline-start: 2rem;
+	}
+
+	.gruppe-innpakning {
+		margin-block-end: 0.25rem;
 	}
 
 	.prosjektlenke {
