@@ -19,9 +19,16 @@ services:
       # Sett til 1 (eller hvilken som helst verdi) for per-fil-logg i `docker logs`
       - DEBUG=1
       - LIBRARY_ROOT=/library
+      # SQLite-database for innstillinger (overlever restart/recreate).
+      - SETTINGS_DB=/app/data/innstillinger.db
     volumes:
       # Bind-mount av bildebiblioteket. Appen skriver KUN nye filer/mapper
       # (wx-semantikk); eksisterende filer røres aldri. Bytt stien til din
       # bilde-mappe på verten.
       - /Users/fredrikarnstad/Pictures:/library:rw
+      # SQLite-database for innstillinger (overlever restart/recreate).
+      - innstillinger:/app/data
     restart: unless-stopped
+
+volumes:
+  innstillinger:

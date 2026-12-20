@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import StatKort from '#lib/components/stat/stat-kort.svelte';
 	import type { PageProps } from './$types';
 
@@ -6,6 +7,36 @@
 
 	const stats = $derived(data.stats);
 	const forhandsvisning = $derived(data.preview);
+	const ekskluderGlobs = $derived(data.ekskluderGlobs);
+
+	let nyGlob = $state('');
+	let endret = $state('');
+
+	async function lagreGlobs(globs: string[]) {
+		const response = await fetch('/innstillinger/api', {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ ekskluderGlobs: globs })
+		});
+		if (!response.ok) {
+			const problem = (await response.json().catch(() => null)) as { message?: string } | null;
+			endret = problem?.message ?? 'Lagring feilet';
+			return;
+		}
+		endret = 'Ekskluderingslisten er lagret. Skann på nytt ved neste side lasting.';
+		void invalidateAll();
+	}
+
+	function leggTilGlob() {
+		const g = nyGlob.trim();
+		if (!g || ekskluderGlobs.includes(g)) return;
+		void lagreGlobs([...ekskluderGlobs, g]);
+		nyGlob = '';
+	}
+
+	function fjernGlob(i: number) {
+		void lagreGlobs(ekskluderGlobs.filter((_, index) => index !== i));
+	}
 
 	function formatBytes(bytes: number): string {
 		if (bytes === 0) return '0 B';
@@ -105,6 +136,34 @@
 	{/if}
 </section>
 
+<section aria-labelledby="ekskluder-tittel">
+	<h2 id="ekskluder-tittel">Ekskluderte mapper og filer</h2>
+	<p>
+		Mønstre (glob, <code>*</code> = vilkårlig) for mapper og filer som skal holdes utenfor
+		appen — f.eks. ferdig redigerte eksporter. Gjelder alle undermapper i hvert prosjekt.
+	</p>
+	<ul class="ekskluder-liste">
+		{#each ekskluderGlobs as glob, i (glob)}
+			<li>
+				<code>{glob}</code>
+				<button type="button" aria-label={`Fjern ${glob}`} onclick={() => fjernGlob(i)}>×</button>
+			</li>
+		{/each}
+	</ul>
+	<div class="ekskluder-rad">
+		<input
+			type="text"
+			bind:value={nyGlob}
+			placeholder="f.eks. ekspor* eller (export|eksport)"
+			aria-label="Nytt ekskluderingsmønster"
+		/>
+		<button type="button" onclick={leggTilGlob} disabled={!nyGlob.trim()}>Legg til</button>
+	</div>
+	{#if endret}
+		<p class="status" role="status">{endret}</p>
+	{/if}
+</section>
+
 <style>
 	section {
 		margin-block-end: 2.5rem;
@@ -164,5 +223,56 @@
 
 	.advarsel {
 		color: light-dark(#b45309, #fbbf24);
+	}
+
+	.ekskluder-liste {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.ekskluder-liste li {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+		border: 1px solid rgba(127, 127, 127, 0.4);
+		border-radius: 999px;
+		padding: 0.2rem 0.6rem;
+	}
+
+	.ekskluder-liste button {
+		border: none;
+		background: none;
+		color: inherit;
+		cursor: pointer;
+		padding: 0 0.2rem;
+		border-radius: 999px;
+	}
+
+	.ekskluder-liste button:hover {
+		background: var(--ui-muted);
+	}
+
+	.ekskluder-rad {
+		display: flex;
+		gap: 0.5rem;
+		margin-block-start: 0.75rem;
+		max-width: 26rem;
+	}
+
+	.ekskluder-rad input {
+		flex: 1;
+		padding: 0.4rem 0.6rem;
+		border: 1px solid var(--ui-border);
+		border-radius: 0.375rem;
+		background: transparent;
+		color: inherit;
+	}
+
+	.status {
+		color: light-dark(#15803d, #4ade80);
+		font-size: 0.9rem;
 	}
 </style>

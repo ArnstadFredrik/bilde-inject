@@ -3,6 +3,8 @@ import { readdir, stat } from 'node:fs/promises';
 import { sanitizeProjectName } from './paths';
 import { readSidecar } from './xmp';
 import { readRrdata } from './rrdata';
+import { erEkskludert, hentEkskluderMatchere } from './settings';
+import { classify } from './paths';
 import { PREVIEW_DIR } from './preview';
 
 export interface ProjectSummary {
@@ -13,7 +15,10 @@ export interface ProjectSummary {
 
 export interface LibraryImage {
 	file: string;
-	subfolder: 'raw' | 'bilde';
+	/** Relativ mappesti fra prosjektroten ('' = roten, 'raw', 'bilde/edited', …). */
+	subfolder: string;
+	/** Sant for RAW-filer (raf/nef/arw/cr3/…). */
+	raw: boolean;
 	preview: string | null;
 	/** −1 = avvis, 0–5 = stjerner. */
 	rating: number;
@@ -78,8 +83,17 @@ export async function scanProject(root: string, year: number, name: string): Pro
 /**
  * Strømmer hvert bilde etter hvert det oppdages — brukes av NDJSON-endepunktet
  * slik at klienten kan tegne grid-et fortløpende under skanning/import.
+ *
+ * Går gjennom HELE prosjektmappen rekursivt (historiske prosjekter er ikke
+ * alltid delt i raw/bilde): raw sorteres først, deretter bilde, så andre
+ * mapper alfabetisk. Mapper/filer i ekskluderingslisten og skjulte mapper
+ * (.preview m.fl.) hoppes over.
  */
-export async function* scanProjectIter(root: string, year: number, name: string): AsyncGenerator<LibraryImage> {
+export async function* scanProjectIter(
+	root: string,
+	year: number,
+	name: string
+): AsyncGenerator<LibraryImage> {
 	if (!YEAR_RE.test(String(year))) throw new Error(`Ugyldig år: ${year}`);
 	const safeName = sanitizeProjectName(name);
 	if (!safeName || safeName !== name) throw new Error(`Ugyldig prosjektnavn: ${name}`);
@@ -87,28 +101,62 @@ export async function* scanProjectIter(root: string, year: number, name: string)
 	const info = await stat(projectDir).catch(() => null);
 	if (!info?.isDirectory()) throw new Error(`Finner ikke prosjektet ${year}/${safeName}`);
 
-	for (const subfolder of ['raw', 'bilde'] as const) {
-		const sourceDir = path.join(projectDir, subfolder);
-		const entries = await readdir(sourceDir, { withFileTypes: true }).catch(() => []);
-		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-			if (!entry.isFile() || erSidecarFil(entry.name)) continue;
-			const file = entry.name;
-			const previewName = `${file}.webp`;
-			const previewExists = await stat(path.join(projectDir, PREVIEW_DIR, previewName))
-				.then((s) => s.isFile())
-				.catch(() => false);
-			// XMP-sidecar har forrang; .rrdata (RapidRAW JSON) er reservemeta
-			// når bildet mangler XMP (prosjekt lagt direkte i biblioteket).
-			const meta =
-				(await readSidecar(path.join(sourceDir, file))) ?? (await readRrdata(path.join(sourceDir, file)));
-			yield {
-				file,
-				subfolder,
-				preview: previewExists ? previewName : null,
-				rating: meta?.rating ?? 0,
-				flag: meta?.flag ?? false,
-				tags: meta?.tags ?? []
-			};
+	const ekskluder = await hentEkskluderMatchere();
+
+	// Mapper på dette nivået: raw først (import-prosjekter), så bilde, så resten.
+	function sorterMapper(a: string, b: string): number {
+		const rangering = (m: string) => (m === 'raw' ? 0 : m === 'bilde' ? 1 : 2);
+		return rangering(a) - rangering(b) || a.localeCompare(b, 'nb');
+	}
+
+	// Itererer etikettvis (relativ mappesti, filnavn) dybde-først.
+	async function* avleng(
+		relDir: string
+	): AsyncGenerator<{ relDir: string; file: string }> {
+		const absDir = relDir ? path.join(projectDir, relDir) : projectDir;
+		const entries = await readdir(absDir, { withFileTypes: true }).catch(() => []);
+		const mapper: string[] = [];
+		const filer: string[] = [];
+		for (const entry of entries) {
+			if (entry.isDirectory()) {
+				if (entry.name.startsWith('.') || entry.name === PREVIEW_DIR) continue;
+				if (erEkskludert(entry.name, ekskluder)) continue;
+				mapper.push(entry.name);
+			} else if (entry.isFile()) {
+				if (entry.name.startsWith('.') || erSidecarFil(entry.name)) continue;
+				if (erEkskludert(entry.name, ekskluder)) continue;
+				filer.push(entry.name);
+			}
 		}
+		filer.sort((a, b) => a.localeCompare(b, 'nb'));
+		for (const file of filer) {
+			yield { relDir, file };
+		}
+		mapper.sort(sorterMapper);
+		for (const m of mapper) {
+			yield* avleng(relDir ? `${relDir}/${m}` : m);
+		}
+	}
+
+	for await (const { relDir, file } of avleng('')) {
+		const subfolder = relDir;
+		const sourcePath = path.join(projectDir, relDir, file);
+		if (classify(file) === 'other') continue;
+		const previewName = `${file}.webp`;
+		const previewExists = await stat(path.join(projectDir, PREVIEW_DIR, previewName))
+			.then((s) => s.isFile())
+			.catch(() => false);
+		// XMP-sidecar har forrang; .rrdata (RapidRAW JSON) er reservemeta
+		// når bildet mangler XMP (prosjekt lagt direkte i biblioteket).
+		const meta = (await readSidecar(sourcePath)) ?? (await readRrdata(sourcePath));
+		yield {
+			file,
+			subfolder,
+			raw: classify(file) === 'raw',
+			preview: previewExists ? previewName : null,
+			rating: meta?.rating ?? 0,
+			flag: meta?.flag ?? false,
+			tags: meta?.tags ?? []
+		};
 	}
 }

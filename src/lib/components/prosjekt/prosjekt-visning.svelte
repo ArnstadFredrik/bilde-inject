@@ -133,6 +133,8 @@
 	let tagFilter = $state<string[]>([]);
 	let flagModus = $state<'alle' | 'flagget' | 'uflagget'>('alle');
 	let visAvviste = $state(false);
+	/** Bare RAW-bilder er standard: eksporterte/ferdige jpg-er skjules. */
+	let kunRaw = $state(true);
 
 	const allTags = $derived(
 		[...new Set(images.flatMap((image) => image.tags))].sort((a, b) => a.localeCompare(b, 'nb'))
@@ -142,6 +144,8 @@
 	const manglendePreviews = $derived(images.filter((image) => !image.preview).length);
 	const visible = $derived(
 		images.filter((image) => {
+			// RAW-utvalget er standard: kun RAW-filer vises før bryteren slås av.
+			if (kunRaw && !image.raw) return false;
 			if (image.rating === -1) return visAvviste && tagFilter.every((tag) => image.tags.includes(tag));
 			// Avvis-bryteren viser KUN avviste bilder
 			if (visAvviste) return false;
@@ -158,10 +162,11 @@
 	}
 
 	// Manglende webp → on-demand embedded preview fra RAW-filen (exiftool).
+	// mappe= forteller tjeneren hvor bildet bor (skanningen vet det).
 	const previewUrl = (image: LibraryImage) =>
 		image.preview
 			? `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview/${encodeURIComponent(image.preview)}`
-			: `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview-embedded/${encodeURIComponent(image.file)}`;
+			: `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview-embedded/${encodeURIComponent(image.file)}?mappe=${encodeURIComponent(image.subfolder)}`;
 
 	// Storvisning: indeks inn i den filtrerte lista.
 	let viewerOpen = $state(false);
@@ -210,6 +215,7 @@
 			if (flagModus !== 'alle') q.set('fm', flagModus);
 			if (visAvviste) q.set('av', '1');
 			if (tagFilter.length) q.set('tags', tagFilter.join(','));
+			if (!kunRaw) q.set('raw', 'alle');
 			const qs = q.toString();
 			void goto(
 				`/prosjekt/${ar}/${encodeURIComponent(navn)}/vis/${index}${qs ? `?${qs}` : ''}`
@@ -350,7 +356,7 @@
 
 <section class="filter" aria-label="Filtrering">
 <div class="filterbar-fastsitter">
-	<FilterBar bind:minRating bind:flagModus bind:visAvviste />
+	<FilterBar bind:minRating bind:flagModus bind:visAvviste bind:kunRaw />
 </div>
 {#if avvisteCount > 0 || valgteCount > 0}
 	<span class="tellelinje">

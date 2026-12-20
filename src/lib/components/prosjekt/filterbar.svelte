@@ -5,14 +5,17 @@
 	let {
 		minRating = $bindable(0),
 		flagModus = $bindable<'alle' | 'flagget' | 'uflagget'>('alle'),
-		visAvviste = $bindable(false)
+		visAvviste = $bindable(false),
+		kunRaw = $bindable(true)
 	}: {
 		minRating?: number;
 		flagModus?: 'alle' | 'flagget' | 'uflagget';
 		visAvviste?: boolean;
+		/** Bare RAW-bilder — standard på. */
+		kunRaw?: boolean;
 	} = $props();
 
-	const noeAktiv = $derived(minRating > 0 || flagModus !== 'alle' || visAvviste);
+	const noeAktiv = $derived(minRating > 0 || flagModus !== 'alle' || visAvviste || !kunRaw);
 
 	function velgStjerne(n: number) {
 		// Samme stjerne igjen fjerner filteret
@@ -31,6 +34,7 @@
 		minRating = 0;
 		flagModus = 'alle';
 		visAvviste = false;
+		kunRaw = true; // RAW-utvalget er standard
 	}
 </script>
 
@@ -88,6 +92,22 @@
 		onclick={() => (visAvviste = !visAvviste)}
 	>
 		<BanIcon aria-hidden="true" />
+	</button>
+
+	<span class="skille" aria-hidden="true"></span>
+
+	<button
+		type="button"
+		class="verktoy raw"
+		aria-pressed={kunRaw}
+		aria-label="Bare RAW-bilder"
+		title="Bare RAW-bilder"
+		onclick={() => {
+			haptikk('selection');
+			kunRaw = !kunRaw;
+		}}
+	>
+		<span class="raw-merke" aria-hidden="true">RAW</span>
 	</button>
 </div>
 
@@ -153,5 +173,21 @@
 		height: 1.25rem;
 		background: var(--ui-border);
 		margin-inline: 0.25rem;
+	}
+
+	.raw {
+		width: auto;
+		padding-inline: 0.4rem;
+	}
+
+	.raw-merke {
+		font-size: 0.7rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+	}
+
+	.raw[aria-pressed='true'] {
+		color: var(--ui-primary-foreground);
+		background: var(--ui-primary);
 	}
 </style>

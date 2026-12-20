@@ -19,6 +19,7 @@
 	let visAvviste = $state(false);
 	let flagModus = $state<'alle' | 'flagget' | 'uflagget'>('alle');
 	let tagFilter = $state<string[]>([]);
+	let kunRaw = $state(true);
 	// Indeks i den filtrerte lista.
 	let indeks = $state(0);
 	let initialisert = $state(false);
@@ -31,6 +32,7 @@
 		flagModus = fm === 'flagget' || fm === 'uflagget' ? fm : 'alle';
 		visAvviste = q.get('av') === '1';
 		tagFilter = (q.get('tags') ?? '').split(',').filter(Boolean);
+		kunRaw = q.get('raw') !== 'alle';
 		const sti = location.pathname.split('/').filter(Boolean);
 		indeks = Number(sti.at(-1)) || 0;
 		initialisert = true;
@@ -46,6 +48,7 @@
 
 	const visible = $derived(
 		images.filter((image) => {
+			if (kunRaw && !image.raw) return false;
 			if (image.rating === -1) return visAvviste && tagFilter.every((tag) => image.tags.includes(tag));
 			if (image.rating < minRating) return false;
 			if (flagModus === 'flagget' && !image.flag) return false;
@@ -85,10 +88,11 @@
 	}
 
 	// Manglende webp → on-demand embedded preview fra RAW-filen (exiftool).
+	// mappe= forteller tjeneren hvor bildet bor (skanningen vet det).
 	const previewUrl = (image: LibraryImage) =>
 		image.preview
 			? `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview/${encodeURIComponent(image.preview)}`
-			: `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview-embedded/${encodeURIComponent(image.file)}`;
+			: `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview-embedded/${encodeURIComponent(image.file)}?mappe=${encodeURIComponent(image.subfolder)}`;
 
 	// Samme persist som prosjekt-siden: optimistisk, rollback ved feil.
 	let saveError = $state('');

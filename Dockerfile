@@ -24,10 +24,13 @@ RUN apt-get update \
 	&& apt-get install -y --no-install-recommends libimage-exiftool-perl \
 	&& rm -rf /var/lib/apt/lists/*
 
+# Innstillinger (SQLite) skal overleve restart: data-mappen eies av node-brukeren.
+RUN mkdir -p /app/data && chown node:node /app/data
 ENV NODE_ENV=production \
 	PORT=3000 \
 	ORIGIN=http://localhost:3000 \
-	LIBRARY_ROOT=/library
+	LIBRARY_ROOT=/library \
+	SETTINGS_DB=/app/data/innstillinger.db
 
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules

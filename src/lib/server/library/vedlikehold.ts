@@ -1,14 +1,43 @@
 import path from 'node:path';
 import { readdir, stat } from 'node:fs/promises';
+import { classify } from './paths';
 import { erSidecarFil } from './scan';
+import { resolveInsideProject } from './project-access';
+import { erEkskludert, hentEkskluderMatchere } from './settings';
 import { generatePreview, PREVIEW_DIR } from './preview';
 import { sidecarPath, writeSidecar } from './xmp';
 import { readRrdata } from './rrdata';
 
+/** Samler bildefiler rekursivt — samme regler som skanningen (scan.ts). */
+async function samleBilder(
+	projectDir: string,
+	relDir: string,
+	ut: Array<{ navn: string; mappe: string }>,
+	ekskluder: Array<(navn: string) => boolean>
+): Promise<void> {
+	const absDir = relDir ? path.join(projectDir, relDir) : projectDir;
+	const entries = await readdir(absDir, { withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (entry.isDirectory()) {
+			if (entry.name.startsWith('.') || entry.name === PREVIEW_DIR) continue;
+			if (erEkskludert(entry.name, ekskluder)) continue;
+			await samleBilder(projectDir, relDir ? `${relDir}/${entry.name}` : entry.name, ut, ekskluder);
+		} else if (
+			entry.isFile() &&
+			!erSidecarFil(entry.name) &&
+			!entry.name.startsWith('.') &&
+			!erEkskludert(entry.name, ekskluder) &&
+			classify(entry.name) !== 'other'
+		) {
+			ut.push({ navn: entry.name, mappe: relDir });
+		}
+	}
+}
+
 export interface VedlikeholdEvent {
 	type: 'start' | 'fil' | 'fullfort';
 	navn?: string;
-	mappe?: 'raw' | 'bilde';
+	mappe?: string;
 	utfall?: 'preview-laget' | 'preview-fantes' | 'hoppet-over';
 	sidecar?: 'ny' | 'gjenbrukt';
 	aarsak?: string;
@@ -40,17 +69,9 @@ export async function vedlikeholdProsjekt(
 	projectDir: string,
 	onEvent?: (event: VedlikeholdEvent) => void
 ): Promise<VedlikeholdResultat> {
-	const bildeFiler: Array<{ navn: string; mappe: 'raw' | 'bilde' }> = [];
-	for (const mappe of ['raw', 'bilde'] as const) {
-		const entries = await readdir(path.join(projectDir, mappe), { withFileTypes: true }).catch(
-			() => []
-		);
-		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-			if (entry.isFile() && !erSidecarFil(entry.name)) {
-				bildeFiler.push({ navn: entry.name, mappe });
-			}
-		}
-	}
+	const ekskluder = await hentEkskluderMatchere();
+	const bildeFiler: Array<{ navn: string; mappe: string }> = [];
+	await samleBilder(projectDir, '', bildeFiler, ekskluder);
 
 	onEvent?.({ type: 'start', total: bildeFiler.length });
 
@@ -64,7 +85,7 @@ export async function vedlikeholdProsjekt(
 	};
 
 	for (const { navn, mappe } of bildeFiler) {
-		const bildePath = path.join(projectDir, mappe, navn);
+		const bildePath = resolveInsideProject(projectDir, mappe, navn);
 		let sidecar: 'ny' | 'gjenbrukt';
 		const sidecarFinnes = await stat(sidecarPath(bildePath))
 			.then((info) => info.isFile())

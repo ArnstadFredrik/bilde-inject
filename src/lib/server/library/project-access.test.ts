@@ -36,7 +36,10 @@ describe('resolveInsideProject', () => {
 		expect(() => resolveInsideProject(dir, 'raw', '.')).toThrow();
 		expect(() => resolveInsideProject(dir, 'raw', 'a/b.jpg')).toThrow();
 		expect(() => resolveInsideProject(dir, 'raw', 'a\\b.jpg')).toThrow();
-		expect(() => resolveInsideProject(dir, 'system', 'a.jpg')).toThrow();
+		// Rekursive skanninger bruker nå relativ mappesti — gyldig så lenge
+		// segmentene er rene.
+		expect(resolveInsideProject(dir, 'bilde/edited', 'a.jpg')).toBe(path.join(dir, 'bilde', 'edited', 'a.jpg'));
+		expect(resolveInsideProject(dir, '', 'a.jpg')).toBe(path.join(dir, 'a.jpg'));
 	});
 
 	it('løser navnekollisjonssikre filnavn inne i prosjektet', async () => {

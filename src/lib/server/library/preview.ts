@@ -3,6 +3,7 @@ import { mkdir, open, readdir, readFile, stat } from 'node:fs/promises';
 import sharp from 'sharp';
 import { exiftool } from './exiftool';
 import { classify } from './paths';
+import { resolveInsideProject } from './project-access';
 
 export const PREVIEW_DIR = '.preview';
 /** Største kant i webp-previews; bildet skaleres ned til å passe inne i denne. */
@@ -12,14 +13,14 @@ export const PREVIEW_QUALITY = 82;
 
 export interface PreviewOutcome {
 	image: string;
-	subfolder: 'raw' | 'bilde';
+	subfolder: string;
 	preview: string;
 	created: boolean;
 }
 
 export interface PreviewSkipped {
 	image: string;
-	subfolder: 'raw' | 'bilde';
+	subfolder: string;
 	reason: string;
 }
 
@@ -61,12 +62,12 @@ export async function generatePreviews(projectDir: string): Promise<PreviewResul
  */
 export async function generatePreview(
 	projectDir: string,
-	subfolder: 'raw' | 'bilde',
+	subfolder: string,
 	entry: string
 ): Promise<PreviewOutcome & { reason?: string }> {
 	const previewDir = path.join(projectDir, PREVIEW_DIR);
 	await mkdir(previewDir, { recursive: true });
-	const source = path.join(projectDir, subfolder, entry);
+	const source = resolveInsideProject(projectDir, subfolder, entry);
 	const previewName = `${entry}.webp`;
 	const target = path.join(previewDir, previewName);
 

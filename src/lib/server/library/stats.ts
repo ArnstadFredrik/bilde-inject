@@ -1,8 +1,10 @@
 import path from 'node:path';
 import { readdir, stat } from 'node:fs/promises';
 import { PREVIEW_DIR } from './preview';
-import { sanitizeProjectName } from './paths';
+import { sanitizeProjectName, classify } from './paths';
 import { readSidecar } from './xmp';
+import { erSidecarFil } from './scan';
+import { erEkskludert, hentEkskluderMatchere } from './settings';
 
 const YEAR_RE = /^\d{4}$/;
 
@@ -105,14 +107,32 @@ async function projectStats(
 		missingPreviews: 0
 	};
 
-	for (const subfolder of ['raw', 'bilde'] as const) {
-		const sourceDir = path.join(projectDir, subfolder);
-		const entries = await readdir(sourceDir, { withFileTypes: true }).catch(() => []);
-		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-			if (!entry.isFile() || entry.name.endsWith('.xmp')) continue;
-			const filePath = path.join(sourceDir, entry.name);
+const ekskluder = await hentEkskluderMatchere();
+await samleStat(projectDir, '', project, ratingCounts, ekskluder);
+return project;
+}
+
+/** Går gjennom prosjektet rekursivt — samme regler som skanningen (scan.ts). */
+async function samleStat(
+	projectDir: string,
+	relDir: string,
+	project: ProjectStats,
+	ratingCounts: Map<number, number>,
+	ekskluder: Array<(navn: string) => boolean>
+): Promise<void> {
+	const absDir = relDir ? path.join(projectDir, relDir) : projectDir;
+	const entries = await readdir(absDir, { withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (entry.isDirectory()) {
+			if (entry.name.startsWith('.') || entry.name === PREVIEW_DIR) continue;
+			if (erEkskludert(entry.name, ekskluder)) continue;
+			await samleStat(projectDir, relDir ? `${relDir}/${entry.name}` : entry.name, project, ratingCounts, ekskluder);
+		} else if (!entry.isFile() || erSidecarFil(entry.name) || entry.name.startsWith('.')) continue;
+		else if (erEkskludert(entry.name, ekskluder) || classify(entry.name) === 'other') continue;
+		else {
+			const filePath = path.join(absDir, entry.name);
 			const info = await stat(filePath).catch(() => null);
-			if (subfolder === 'raw') project.rawCount += 1;
+			if (classify(entry.name) === 'raw') project.rawCount += 1;
 			else project.bildeCount += 1;
 			project.bytes += info?.size ?? 0;
 
@@ -129,7 +149,6 @@ async function projectStats(
 			}
 		}
 	}
-	return project;
 }
 
 async function largestPreviewSize(root: string, years: number[]): Promise<number> {

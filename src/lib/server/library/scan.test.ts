@@ -114,6 +114,42 @@ describe('scan', () => {
 		});
 	});
 
+	it('skanner hele prosjektmappen rekursivt og respekterer ekskluderingslisten', async () => {
+		const project = path.join(library, '2020', 'Historisk');
+		await mkdir(path.join(project, 'export'), { recursive: true });
+		await mkdir(path.join(project, 'bilde', 'redigert'), { recursive: true });
+		await mkdir(path.join(project, 'raw'), { recursive: true });
+		await mkdir(path.join(project, '.preview'), { recursive: true });
+		// Bildel i prosjektroten (historiske prosjekter er ikke alltid delt)
+		await writeFile(path.join(project, 'rot.jpg'), await jpegBytes(), { flag: 'wx' });
+		await writeFile(path.join(project, 'bilde', 'redigert', 'best.jpg'), await jpegBytes(), { flag: 'wx' });
+		await writeFile(path.join(project, 'raw', '0001.RAF'), 'RAF', { flag: 'wx' });
+		// eksport-mappen og ferdig*-filer er ekskludert (standardlisten)
+		await writeFile(path.join(project, 'export', 'ferdig.jpg'), await jpegBytes(), { flag: 'wx' });
+		await writeFile(path.join(project, 'bilde', 'ferdig-redigert.jpg'), await jpegBytes(), { flag: 'wx' });
+		await mkdir(path.join(project, '.preview'), { recursive: true });
+		await writeFile(path.join(project, '.preview', 'rot.jpg.webp'), await jpegBytes(), { flag: 'wx' });
+
+		const detail = await scanProject(library, 2020, 'Historisk');
+		expect(detail.images).toHaveLength(3); // rot.jpg, best.jpg, 0001.RAF
+		expect(detail.images.find((i) => i.file === 'rot.jpg')).toMatchObject({
+			subfolder: '',
+			raw: false,
+			preview: 'rot.jpg.webp'
+		});
+		expect(detail.images.find((i) => i.file === 'best.jpg')).toMatchObject({
+			subfolder: 'bilde/redigert',
+			raw: false
+		});
+		expect(detail.images.find((i) => i.file === '0001.RAF')).toMatchObject({
+			subfolder: 'raw',
+			raw: true
+		});
+		// Ingen ekskluderte filer i lista
+		expect(detail.images.some((i) => i.file.includes('ferdig'))).toBe(false);
+		expect(detail.images.some((i) => i.subfolder === 'export')).toBe(false);
+	});
+
 	it('avviser ugyldige år, sti-triks og prosjekter som ikke finnes', async () => {
 		await expect(scanProject(library, 22, 'Full')).rejects.toThrow(/Ugyldig år/);
 		await expect(scanProject(library, 2022, '../2023')).rejects.toThrow(/Ugyldig prosjektnavn/);
