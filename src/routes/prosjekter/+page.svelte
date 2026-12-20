@@ -72,6 +72,12 @@
 
 <h1>Prosjekter</h1>
 
+{#if data.treOppdateres}
+	<p class="tre-oppdateres" role="status">
+		Listen viser sist kjente tilstand — oppdateres i bakgrunnen …
+	</p>
+{/if}
+
 <div class="sokelinje">
 	<SearchIcon class="sok-ikon" aria-hidden="true" />
 	<Input
@@ -113,6 +119,12 @@
 {/if}
 
 <style>
+	.tre-oppdateres {
+		margin: 0 0 0.5rem;
+		font-size: 0.8rem;
+		opacity: 0.65;
+	}
+
 	.sokelinje {
 		position: relative;
 		display: flex;

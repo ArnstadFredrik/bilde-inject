@@ -4,6 +4,8 @@ import { libraryRoot } from '#lib/server/library/config';
 import { inject } from '#lib/server/library/inject';
 import { debugLog, feilLog } from '#lib/server/library/log';
 import { generatePreview } from '#lib/server/library/preview';
+import { statistikkUgyldig } from '#lib/server/library/stats-cache';
+import { treUgyldig } from '#lib/server/library/tre-cache';
 import { hentStagedeFiler, ryddJobb } from '#lib/server/library/staging';
 import { writeSidecar } from '#lib/server/library/xmp';
 import type { RequestHandler } from './$types';
@@ -163,6 +165,10 @@ export const POST: RequestHandler = async ({ request }) => {
 
 				debugLog(`fullfor: fullført`, { lagret, hoppetOver: hoppetOver.length });
 				send({ type: 'fullfort', lagretAntall: lagret, hoppetOver, previewHoppetOver });
+				// Strukturen i biblioteket endret seg: oppdater prosjekt-treet og
+				// statistikken i bakgrunnen (jobbko, single-flight).
+				treUgyldig();
+				statistikkUgyldig(2_000);
 			} finally {
 				await ryddJobb(jobId).catch(() => undefined);
 				controller.close();

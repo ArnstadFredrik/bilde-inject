@@ -1,5 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { hentEkskluderGlobs, lagreEkskluderGlobs } from '#lib/server/library/settings';
+import { statistikkUgyldig } from '#lib/server/library/stats-cache';
+import { treUgyldig } from '#lib/server/library/tre-cache';
 
 /** Innstillinger (lagret i SQLite). For øyeblikket: ekskluderingsglobber. */
 export const GET: RequestHandler = async () => {
@@ -17,5 +19,8 @@ export const PUT: RequestHandler = async ({ request }) => {
 	}
 	const globs = body.ekskluderGlobs.filter((g): g is string => typeof g === 'string');
 	await lagreEkskluderGlobs(globs.map((g) => g.trim()).filter((g) => g !== ''));
+	// Ekskluderingslisten endrer både tre og statistikk — bakgrunnsoppdatering:
+	treUgyldig();
+	statistikkUgyldig();
 	return json({ ok: true, ekskluderGlobs: await hentEkskluderGlobs() });
 };

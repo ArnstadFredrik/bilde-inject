@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { libraryRoot } from '#lib/server/library/config';
 import { resolveInsideProject, resolveProjectDir } from '#lib/server/library/project-access';
 import { writeSidecar } from '#lib/server/library/xmp';
+import { statistikkUgyldig } from '#lib/server/library/stats-cache';
 import type { RequestHandler } from './$types';
 
 interface MetaBody {
@@ -47,6 +48,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 
 	try {
 		await writeSidecar(imagePath, { rating, tags: tags as string[], flag });
+		// Rating/flagg endrer statistikk-fordelingen — de-Bouncet oppdatering
+		// i bakgrunnen så hurtig rating i grid-et ikke utløser gjentatte ganger.
+		statistikkUgyldig(5_000);
 	} catch (e) {
 		error(400, (e as Error).message);
 	}

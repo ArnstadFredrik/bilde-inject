@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { libraryRoot } from '#lib/server/library/config';
 import { resolveProjectDir } from '#lib/server/library/project-access';
 import { vedlikeholdProsjekt } from '#lib/server/library/vedlikehold';
+import { statistikkUgyldig } from '#lib/server/library/stats-cache';
 import type { RequestHandler } from './$types';
 
 /**
@@ -24,6 +25,9 @@ export const POST: RequestHandler = async ({ params }) => {
 				controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
 			try {
 				await vedlikeholdProsjekt(projectDir, (event) => send(event));
+				// Vedlikehold genererer previews/sidecars — endrer statistikken
+				// (preview-tellere), ikke strukturen. Bakgrunnsoppdatering:
+				statistikkUgyldig(1_000);
 			} catch (e) {
 				send({ type: 'feil', aarsak: (e as Error).message });
 			} finally {
