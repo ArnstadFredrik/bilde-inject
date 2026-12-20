@@ -112,6 +112,32 @@ describe('xmp-sidecar', () => {
 		expect(content).toMatch(/xmpDM:pick="1"/);
 	});
 
+	it('legger til xmlns:xmpDM når sidecaren mangler deklarasjonen (gamle maler)', async () => {
+		const image = await makeImage('uten-navnerom.jpg');
+		const gammel = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmp:Rating="0">
+   <dc:subject>
+    <rdf:Bag/>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+		await writeFile(sidecarPath(image), gammel, 'utf8');
+		await writeSidecar(image, { rating: 0, tags: [], flag: true });
+		const content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content).toContain('xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"');
+		// Gyldig XML med navnerommet oppløst — exiftool må kunne lese pick
+		const { execFileSync } = await import('node:child_process');
+		const lest = execFileSync('exiftool', ['-s3', '-XMP-xmpDM:Pick', sidecarPath(image)]).toString().trim();
+		expect(lest).toBe('1');
+	});
+
 	it('oppdaterer pick-attributten i en RapidRAW-sidecar uten å ødelegge strukturen', async () => {
 		const image = await makeImage('rapidraw.jpg');
 		const rapidrawXmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>

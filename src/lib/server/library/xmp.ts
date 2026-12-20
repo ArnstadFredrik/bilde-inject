@@ -145,6 +145,16 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 		result = result.replace(/<rdf:Description\b([^>]*?)\/?>/, `<rdf:Description$1 xmpDM:pick="${pick}">`);
 	}
 
+	// Navnerommet MÅ være deklarert på rdf:Description, ellers er attributtet
+	// et uprefikset og ugyldig navn (gamle sidecarer mangler deklarasjonen)
+	// og verktøy som RapidRAW ignorerer flagget.
+	if (/xmpDM:pick="/.test(result) && !/xmlns:xmpDM=/.test(result)) {
+		result = result.replace(
+			/<rdf:Description\b([^>]*?)\/?>/,
+			'<rdf:Description$1 xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/">'
+		);
+	}
+
 	const subject = `<dc:subject>\n    ${bagXml(meta.tags)}\n   </dc:subject>`;
 	if (/<dc:subject>[\s\S]*?<\/dc:subject>/.test(result)) {
 		result = result.replace(/<dc:subject>[\s\S]*?<\/dc:subject>/, subject);
