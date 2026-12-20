@@ -21,18 +21,30 @@
 	Mangler en bilde en preview, hentes den innbakte JPEG-en i RAW-filen on demand.
 </p>
 <dl class="totallinje">
-	<dt>Største kant</dt>
-	<dd>{forhandsvisning.maxEdge} px</dd>
-	<dt>Webp-kvalitet</dt>
-	<dd>{forhandsvisning.quality}</dd>
-	<dt>Antall previews</dt>
-	<dd>{stats?.totalPreviews ?? 0}</dd>
-	<dt>Samlet størrelse</dt>
-	<dd>{formatBytes(stats?.totalPreviewBytes ?? 0)}</dd>
-	<dt>Gjennomsnitt</dt>
-	<dd>{formatBytes(stats?.averagePreviewBytes ?? 0)}</dd>
-	<dt>Største enkeltfil</dt>
-	<dd>{formatBytes(stats?.largestPreviewBytes ?? 0)}</dd>
+	<div class="stat">
+		<dt>Største kant</dt>
+		<dd>{forhandsvisning.maxEdge} px</dd>
+	</div>
+	<div class="stat">
+		<dt>Webp-kvalitet</dt>
+		<dd>{forhandsvisning.quality}</dd>
+	</div>
+	<div class="stat">
+		<dt>Antall previews</dt>
+		<dd>{stats?.totalPreviews ?? 0}</dd>
+	</div>
+	<div class="stat">
+		<dt>Samlet størrelse</dt>
+		<dd>{formatBytes(stats?.totalPreviewBytes ?? 0)}</dd>
+	</div>
+	<div class="stat">
+		<dt>Gjennomsnitt</dt>
+		<dd>{formatBytes(stats?.averagePreviewBytes ?? 0)}</dd>
+	</div>
+	<div class="stat">
+		<dt>Største enkeltfil</dt>
+		<dd>{formatBytes(stats?.largestPreviewBytes ?? 0)}</dd>
+	</div>
 </dl>
 {#if stats && stats.missingPreviews > 0}
 	<p class="advarsel">{stats.missingPreviews} {stats.missingPreviews === 1 ? 'bilde mangler' : 'bilder mangler'} preview (f.eks. RAW uten innebygd JPEG).</p>
@@ -44,6 +56,10 @@
 		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
 		gap: 0.75rem;
 		margin: 1rem 0;
+	}
+
+	.stat {
+		min-width: 0;
 	}
 
 	dt {
