@@ -11,9 +11,10 @@
 
 	let sok = $state('');
 
-	// Treet bygges i bakgrunnen ved tom cache — poll til det er klart.
+	// Treet bygges progressivt mens bilde-indeksen går — hold pollingen i
+	// gang til både tre og indeks er ferdige, så nye prosjekter animerer inn.
 	$effect(() => {
-		if (!data.treOppdateres) return;
+		if (!data.treOppdateres && !data.indekserer) return;
 		const timer = setInterval(() => void invalidateAll(), 1_500);
 		return () => clearInterval(timer);
 	});
@@ -97,6 +98,10 @@
 {#if data.projects.length === 0 && data.treOppdateres}
 	<p class="laster-prosjekter" role="status" transition:fade={{ duration: 150 }}>
 		Laster prosjekter fra biblioteket …
+	</p>
+{:else if data.indekserer}
+	<p class="laster-prosjekter" role="status" transition:fade={{ duration: 150 }}>
+		Indekserer biblioteket — nye prosjekter vises fortløpende …
 	</p>
 {:else if data.projects.length === 0}
 	<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
