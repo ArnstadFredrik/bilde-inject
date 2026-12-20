@@ -3,13 +3,16 @@
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import { SearchIcon } from '@lucide/svelte';
+	import { XIcon } from '@lucide/svelte';
+	import { prosjektSoek } from '#lib/client/prosjektsoek.svelte';
 	import { Input } from '@ui-sdk/svelte/input';
 	import ArsGruppe from '#lib/components/prosjekt/ars-gruppe.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	let sok = $state('');
+	// Delt tilstand: søket overlever navigasjon inn/ut av prosjekter.
+	const sok = prosjektSoek;
 
 	// Treet bygges progressivt mens bilde-indeksen går — hold pollingen i
 	// gang til både tre og indeks er ferdige, så nye prosjekter animerer inn.
@@ -37,7 +40,7 @@
 		return navn.includes(sokt) || aar.includes(sokt) || subsekvens(navn, sokt) || subsekvens(aar, sokt);
 	}
 
-	const sokt = $derived(sok.trim().toLowerCase());
+	const sokt = $derived(sok.tekst.trim().toLowerCase());
 
 	const filtrert = $derived(data.projects.filter((project) => matcher(project.name, project.year, sokt)));
 
@@ -89,10 +92,25 @@
 <div class="sokelinje">
 	<SearchIcon class="sok-ikon" aria-hidden="true" />
 	<Input
-		bind:value={sok}
+		id="prosjekt-soek"
+		bind:value={sok.tekst}
 		placeholder="Søk i prosjekter (navn eller år)"
 		aria-label="Søk i prosjekter"
 	/>
+	{#if sok.tekst.length > 0}
+		<button
+			class="tomm-soek"
+			type="button"
+			aria-label="Tøm søk"
+			title="Tøm søk"
+			onclick={() => {
+				sok.tekst = '';
+				document.getElementById('prosjekt-soek')?.focus();
+			}}
+		>
+			<XIcon aria-hidden="true" />
+		</button>
+	{/if}
 </div>
 
 {#if data.projects.length === 0 && data.treOppdateres}
@@ -108,7 +126,7 @@
 	{#if data.projects.length === 0}
 		<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
 	{:else if filtrert.length === 0}
-		<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok}».</p>
+		<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok.tekst}».</p>
 	{:else}
 	{#each grupper as gruppe, gruppeIndex (gruppe.aar)}
 		<div class="gruppe-innpakning" in:fade={{ duration: 180 }} out:fade={{ duration: 140 }}>
@@ -123,7 +141,6 @@
 						class="prosjektlenke"
 						href={project.href}
 						animate:flip={{ duration: 200 }}
-						transition:fade={{ duration: 150 }}
 					>
 						<span class="navn">{project.name}</span>
 						<span class="antall"
@@ -166,6 +183,31 @@
 		height: 0.9rem;
 		opacity: 0.6;
 		pointer-events: none;
+	}
+
+	.tomm-soek {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2rem;
+		height: 2rem;
+		flex: none;
+		border: none;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		opacity: 0.65;
+	}
+
+	.tomm-soek:hover {
+		opacity: 1;
+		background: color-mix(in oklab, currentColor 8%, transparent);
+	}
+
+	.tomm-soek :global(svg) {
+		width: 1rem;
+		height: 1rem;
 	}
 
 	.sokelinje :global([data-slot='input']) {

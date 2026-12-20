@@ -1,7 +1,10 @@
 import path from 'node:path';
-import { mkdir, open, readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
 import sharp from 'sharp';
 import { exiftool } from './exiftool';
+import { jobbLogg } from './jobbko';
 import { classify } from './paths';
 import { resolveInsideProject } from './project-access';
 
@@ -107,12 +110,45 @@ export async function generatePreview(
 	return { image: entry, subfolder, preview: previewName, created: true };
 }
 
+/** HEIF-baserte formater iPhone/android-kameraer leverer — kan ikke dekodes av sharp direkte. */
+const HEIF_EXTENSIONS = new Set(['.heic', '.heif', '.avif']);
+
 async function decodePixels(source: string, name: string): Promise<Buffer | null> {
+	const ext = path.extname(name).toLowerCase();
 	if (classify(name) === 'raw') {
 		const jpg = await exiftool(['-b', '-JpgFromRaw', source]);
 		if (jpg.stdout.length > 0) return jpg.stdout;
 		const alt = await exiftool(['-b', '-PreviewImage', source]);
 		return alt.stdout.length > 0 ? alt.stdout : null;
 	}
+	// HEIC/HEIF/AVIF: sharps libheif mangler HEVC-dekoder i containeren
+	// («Support for this compression format has not been built in») —
+	// dekod via heif-convert (libheif-examples) til en midlertidig JPEG.
+	if (HEIF_EXTENSIONS.has(ext)) return heifTilJpeg(source);
 	return readFile(source);
+}
+
+async function heifTilJpeg(source: string): Promise<Buffer | null> {
+	const midlertidig = path.join(tmpdir(), `bilde-inject-heic-${crypto.randomUUID()}.jpg`);
+	try {
+		const resultat = await new Promise<{ feil: Error | null; ut: string; er: string }>((resolve) => {
+			execFile('heif-convert', [source, midlertidig], (feil, ut, er) =>
+				resolve({ feil, ut: ut.toString(), er: er.toString() })
+			);
+		});
+		// Logg kun ved feil — suksess skal ikke flomme loggen ved tusenvis av HEIC-er.
+		if (resultat.feil) {
+			jobbLogg(
+				'previews',
+				`heif-convert feilet for ${path.basename(source)}: ${resultat.feil.message.slice(0, 100)} | out=${resultat.ut.slice(0, 100).replace(/\n/g, ' | ')} er=${resultat.er.slice(0, 100)}`
+			);
+			return null;
+		}
+		return await readFile(midlertidig);
+	} catch (error) {
+		jobbLogg('previews', `heif-convert/lesing feilet: ${(error as Error).message.slice(0, 200)}`);
+		return null;
+	} finally {
+		await rm(midlertidig, { force: true }).catch(() => {});
+	}
 }

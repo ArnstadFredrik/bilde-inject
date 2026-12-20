@@ -27,7 +27,7 @@ WORKDIR /app
 # sharp ships en ferdigbygd libvips-binærpakke (buntet i npm-pakken), så
 # systemets libvips og build-avhengigheter er ikke nødvendig i runtime.
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends libimage-exiftool-perl \
+&& apt-get install -y --no-install-recommends libimage-exiftool-perl libheif-examples \
 	&& rm -rf /var/lib/apt/lists/*
 
 # Innstillinger (SQLite) skal overleve restart: data-mappen eies av node-brukeren.
