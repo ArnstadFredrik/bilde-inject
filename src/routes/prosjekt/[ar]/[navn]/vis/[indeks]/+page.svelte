@@ -1,0 +1,341 @@
+<script lang="ts">
+	import { goto, replaceState } from '$app/navigation';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, XIcon } from '@lucide/svelte';
+	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
+	import { StarIcon } from '@lucide/svelte';
+	import type { LibraryImage } from '#lib/server/library/scan';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	// Filtrer-parametre fra prosjekt-siden (query) — samme semantikk der.
+	let minRating = $state(0);
+	let visAvviste = $state(true);
+	let visValgte = $state(true);
+	let tagFilter = $state<string[]>([]);
+	// Indeks i den filtrerte lista.
+	let indeks = $state(0);
+	let initialisert = $state(false);
+
+	$effect(() => {
+		if (initialisert) return;
+		const q = new URLSearchParams(location.search);
+		minRating = Number(q.get('min') ?? 0) || 0;
+		visAvviste = q.get('av') !== '0';
+		visValgte = q.get('va') !== '0';
+		tagFilter = (q.get('tags') ?? '').split(',').filter(Boolean);
+		const sti = location.pathname.split('/').filter(Boolean);
+		indeks = Number(sti.at(-1)) || 0;
+		initialisert = true;
+	});
+
+	// Lokal kopi: persist oppdaterer direkte uten å skanne hele biblioteket.
+	let images = $state<LibraryImage[]>([]);
+	$effect(() => {
+		images = data.images;
+	});
+
+	const visible = $derived(
+		images.filter((image) => {
+			if (image.rating === -1) return visAvviste && tagFilter.every((tag) => image.tags.includes(tag));
+			if (image.rating < minRating) return false;
+			if (image.flag && !visValgte) return false;
+			return tagFilter.every((tag) => image.tags.includes(tag));
+		})
+	);
+	const current = $derived(visible[Math.min(indeks, visible.length - 1)] ?? null);
+
+	function step(delta: number) {
+		const neste = indeks + delta;
+		if (neste < 0 || neste >= visible.length) return;
+		indeks = neste;
+		oppdaterUrl();
+	}
+
+	function oppdaterUrl() {
+		const url = `/prosjekt/${data.year}/${encodeURIComponent(data.name)}/vis/${indeks}${queryStreng()}`;
+		replaceState(url, {});
+	}
+
+	function queryStreng(): string {
+		const q = new URLSearchParams();
+		if (minRating) q.set('min', String(minRating));
+		if (!visAvviste) q.set('av', '0');
+		if (!visValgte) q.set('va', '0');
+		if (tagFilter.length) q.set('tags', tagFilter.join(','));
+		const s = q.toString();
+		return s ? `?${s}` : '';
+	}
+
+	function tilbake() {
+		void goto(`/prosjekt/${data.year}/${encodeURIComponent(data.name)}`);
+	}
+
+	const previewUrl = (image: LibraryImage) =>
+		image.preview
+			? `/prosjekt/${data.year}/${encodeURIComponent(data.name)}/preview/${encodeURIComponent(image.preview)}`
+			: null;
+
+	// Samme persist som prosjekt-siden: optimistisk, rollback ved feil.
+	let saveError = $state('');
+	async function persist(image: LibraryImage, rating: number, tags: string[], flag = image.flag) {
+		const before = { rating: image.rating, tags: [...image.tags], flag: image.flag };
+		image.rating = rating;
+		image.tags = tags;
+		image.flag = flag;
+		try {
+			const response = await fetch(
+				`/prosjekt/${data.year}/${encodeURIComponent(data.name)}/meta`,
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ file: image.file, subfolder: image.subfolder, rating, tags, flag })
+				}
+			);
+			if (!response.ok) {
+				const problem = (await response.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(problem?.message ?? `Lagring feilet (${response.status})`);
+			}
+			saveError = '';
+		} catch (e) {
+			image.rating = before.rating;
+			image.tags = before.tags;
+			image.flag = before.flag;
+			saveError = (e as Error).message;
+		}
+	}
+
+	// Avvis og flagg uten auto-navigering — på mobil navigerer brukeren selv.
+	function toggleAvvis(image: LibraryImage) {
+		void persist(image, image.rating === -1 ? 0 : -1, image.tags, false);
+	}
+	function toggleBehold(image: LibraryImage) {
+		void persist(image, image.rating === -1 ? 0 : image.rating, image.tags, !image.flag);
+	}
+
+	// Sveip: høyre/venstre = neste/forrige. Terskel skiller mot vertikal rulling.
+	let startXPunkt = 0;
+	let startYPunkt = 0;
+	function touchStart(event: TouchEvent) {
+		startXPunkt = event.touches[0].clientX;
+		startYPunkt = event.touches[0].clientY;
+	}
+	function touchSlutt(event: TouchEvent) {
+		const dx = event.changedTouches[0].clientX - startXPunkt;
+		const dy = event.changedTouches[0].clientY - startYPunkt;
+		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+			step(dx < 0 ? 1 : -1);
+		}
+	}
+</script>
+
+<svelte:head><title>{data.name} · bilde {indeks + 1}</title></svelte:head>
+
+{#if current}
+	<div class="visning">
+		<header class="topp">
+			<button type="button" class="ikonknapp" aria-label="Tilbake til prosjektet" onclick={tilbake}>
+				<XIcon aria-hidden="true" />
+			</button>
+			<span class="posisjon">{indeks + 1} / {visible.length}</span>
+			<span class="filnavn">{current.file}</span>
+		</header>
+
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
+		<div
+			class="bildeomrade"
+			ontouchstart={touchStart}
+			ontouchend={touchSlutt}
+		>
+			{#if previewUrl(current)}
+				<img src={previewUrl(current)!} alt={current.file} />
+			{:else}
+				<span class="ingen-preview">Ingen preview for {current.file}</span>
+			{/if}
+
+			<nav class="bunn" aria-label="Bildehandlinger">
+				<button
+					type="button"
+					class="ikonknapp"
+					aria-label="Forrige bilde"
+					disabled={indeks === 0}
+					onclick={() => step(-1)}
+				>
+					<ChevronLeftIcon aria-hidden="true" />
+				</button>
+				<div class="rating" aria-label="Vurdering">
+					<Rating
+						value={current.rating === -1 ? 0 : current.rating}
+						deselectable
+						onValueChange={(value) => void persist(current, value ?? 0, current.tags)}
+					>
+						<RatingItem><StarIcon aria-hidden="true" /></RatingItem>
+					</Rating>
+				</div>
+				<button
+					type="button"
+					class="ikonknapp flagg"
+					aria-pressed={current.flag}
+					aria-label={current.flag ? 'Fjern flagg' : 'Flagg bildet'}
+					onclick={() => toggleBehold(current)}
+				>
+					<FlagIcon aria-hidden="true" />
+				</button>
+				<button
+					type="button"
+					class="ikonknapp avvis"
+					aria-pressed={current.rating === -1}
+					aria-label={current.rating === -1 ? 'Angre avvisning' : 'Avvis bildet'}
+					onclick={() => toggleAvvis(current)}
+				>
+					<CircleXIcon aria-hidden="true" />
+				</button>
+				<button
+					type="button"
+					class="ikonknapp"
+					aria-label="Neste bilde"
+					disabled={indeks >= visible.length - 1}
+					onclick={() => step(1)}
+				>
+					<ChevronRightIcon aria-hidden="true" />
+				</button>
+			</nav>
+		</div>
+
+		{#if saveError}
+			<p class="feil" role="alert">{saveError}</p>
+		{/if}
+	</div>
+{:else}
+	<div class="visning tom">
+		<p>Ingen bilder passer filteret.</p>
+		<button type="button" onclick={tilbake}>Tilbake til prosjektet</button>
+	</div>
+{/if}
+
+<style>
+	.visning {
+		position: fixed;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		background: #000;
+		color: #fff;
+		z-index: 50;
+	}
+
+	.topp {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		padding: 0.6rem 0.75rem;
+		background: rgba(0, 0, 0, 0.55);
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: 0;
+		z-index: 2;
+	}
+
+	.posisjon {
+		font-variant-numeric: tabular-nums;
+		font-size: 0.85rem;
+		white-space: nowrap;
+	}
+
+	.filnavn {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+		opacity: 0.85;
+	}
+
+	.ikonknapp {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		border: none;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.12);
+		color: inherit;
+		cursor: pointer;
+		flex: none;
+	}
+
+	.ikonknapp:disabled {
+		opacity: 0.35;
+	}
+
+	.ikonknapp:active {
+		background: rgba(255, 255, 255, 0.25);
+	}
+
+	.ikonknapp :global(svg) {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
+
+	.ikonknapp.flagg[aria-pressed='true'] {
+		background: light-dark(#15803d, #4ade80);
+		color: #000;
+	}
+
+	.ikonknapp.avvis[aria-pressed='true'] {
+		background: light-dark(#b91c1c, #f87171);
+		color: #000;
+	}
+
+	.bildeomrade {
+		flex: 1;
+		display: grid;
+		place-items: center;
+		min-height: 0;
+		position: relative;
+		touch-action: pan-y;
+	}
+
+	.bildeomrade img {
+		max-width: 100%;
+		max-height: 100%;
+		object-fit: contain;
+	}
+
+	.ingen-preview {
+		opacity: 0.7;
+	}
+
+	/* Overlay nede i bildet: navigasjon + flagg + avvis + rating */
+	.bunn {
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 0;
+		display: flex;
+		gap: 0.4rem;
+		align-items: center;
+		justify-content: center;
+		padding: 0.6rem 0.5rem calc(0.6rem + env(safe-area-inset-bottom));
+		background: linear-gradient(to top, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0));
+		z-index: 2;
+	}
+
+	.rating {
+		display: inline-flex;
+		padding: 0 0.25rem;
+	}
+
+	.rating :global([data-slot='rating-item']) {
+		width: 1.6rem;
+		height: 1.6rem;
+	}
+
+	.feil {
+		position: absolute;
+		inset-block-start: 3rem;
+		inset-inline: 0;
+		text-align: center;
+		color: #f87171;
+		margin: 0;
+	}
+</style>

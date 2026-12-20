@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, StarIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
@@ -66,6 +67,23 @@
 	function openViewer(index: number) {
 		viewerIndex = index;
 		viewerOpen = true;
+	}
+
+	// Touch: storvisning som egen side (full skjerm, sveip). Desktop: modal.
+	function apneStorvisning(index: number) {
+		if (erTouch) {
+			const q = new URLSearchParams();
+			if (minRating) q.set('min', String(minRating));
+			if (!visAvviste) q.set('av', '0');
+			if (!visValgte) q.set('va', '0');
+			if (tagFilter.length) q.set('tags', tagFilter.join(','));
+			const qs = q.toString();
+			void goto(
+				`/prosjekt/${data.year}/${encodeURIComponent(data.name)}/vis/${index}${qs ? `?${qs}` : ''}`
+			);
+		} else {
+			openViewer(index);
+		}
 	}
 	function stepViewer(delta: number) {
 		const next = viewerIndex + delta;
@@ -248,7 +266,7 @@
 				<button
 					type="button"
 					class="ramme-knapp"
-					onclick={() => openViewer(index)}
+					onclick={() => apneStorvisning(index)}
 					aria-label={`Åpne ${image.file} i storvisning`}
 				>
 					<span class="ramme">
