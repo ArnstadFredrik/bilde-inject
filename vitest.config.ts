@@ -9,9 +9,11 @@ export default defineConfig({
 	test: {
 		include: ['src/**/*.test.ts'],
 		setupFiles: ['tests/setup.ts'],
-		// jsdom for alle tester: svelte-komponenter må kompiles for klient,
-		// og node-API-ene (fs, child_process) virker likevel i vitest jsdom.
-		environment: 'jsdom',
+		// node som globalt miljø: server-testene (scan/vedlikehold/stats/settings
+		// …) importerer node:sqlite, som ikke kan bundles i jsdom/client-miljøet
+		// («Cannot bundle Node.js built-in node:sqlite» i CI). Komponenttester
+		// som trenger DOM setter selv // @vitest-environment jsdom.
+		environment: 'node',
 		server: {
 			deps: {
 				// svelte må transformeres (ikke externaliseres) — ellers lander
