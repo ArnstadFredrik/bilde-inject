@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, LoaderCircleIcon, StarIcon, XIcon } from '@lucide/svelte';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, LoaderCircleIcon, RotateCcwIcon, RotateCwIcon, StarIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
 		Dialog,
@@ -208,6 +208,57 @@
 	}
 
 	// Touch: storvisning som egen side (full skjerm, sveip). Desktop: modal.
+	// Visningsrotasjon (db, ±90°) — ingen XMP-redigering.
+	let storBildeElement: HTMLImageElement | null = $state(null);
+	let storBredde = $state(0);
+	let storHoyde = $state(0);
+
+	function passendeStorrelse(): void {
+		// CSS max-begrensninger treffer boksen FØR rotasjon — ved 90/270
+		// bytter vi ledd så den ROTERTE boksen passer i .stor-bilde.
+		const img = storBildeElement;
+		if (!img || !img.naturalWidth) return;
+		const omrade = img.parentElement;
+		if (!omrade) return;
+		const natW = img.naturalWidth;
+		const natH = img.naturalHeight;
+		const byttet = ((current?.rotasjon ?? 0) % 180) !== 0;
+		const effW = byttet ? natH : natW;
+		const effH = byttet ? natW : natH;
+		const s = Math.min(omrade.clientWidth / effW, omrade.clientHeight / effH, 1);
+		storBredde = Math.round(natW * s);
+		storHoyde = Math.round(natH * s);
+		img.style.maxWidth = 'none';
+		img.style.maxHeight = 'none';
+	}
+
+	$effect(() => {
+		void current?.rotasjon;
+		void current?.file;
+		passendeStorrelse();
+		// Vindu-størrelse endres → kalkuler på nytt.
+		window.addEventListener('resize', passendeStorrelse);
+		return () => window.removeEventListener('resize', passendeStorrelse);
+	});
+
+	async function roter(delta: -90 | 90) {
+		if (!current) return;
+		current.rotasjon = ((((current.rotasjon ?? 0) + delta) % 360) + 360) % 360;
+		try {
+			const res = await fetch(`/prosjekt/${ar}/${encodeURIComponent(navn)}/roter`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ file: current.file, subfolder: current.subfolder, delta })
+			});
+			if (res.ok) {
+				const data = (await res.json()) as { rotasjon: number };
+				current.rotasjon = data.rotasjon;
+			}
+		} catch {
+			// Lokal rotasjon beholdes for sesjonen hvis db-skrivingen feiler.
+		}
+	}
+
 	function apneStorvisning(index: number) {
 		if (erTouch) {
 			const q = new URLSearchParams();
@@ -432,6 +483,9 @@
 							<img
 								src={previewUrl(image)!}
 								alt={image.file}
+								style="transform: rotate({image.rotasjon ?? 0}deg){(image.rotasjon ?? 0) % 180 !== 0
+									? ' scale(1.415)'
+									: ''}"
 								loading={index < 12 ? 'eager' : 'lazy'}
 								fetchpriority={index < 12 ? 'high' : 'auto'}
 								onerror={(e) => {
@@ -486,7 +540,13 @@
 			<div class="storvisning-rad">
 				<div class="stor-bilde">
 					{#if previewUrl(current)}
-						<img src={previewUrl(current)!} alt={current.file} />
+						<img
+							bind:this={storBildeElement}
+							onload={passendeStorrelse}
+							src={previewUrl(current)!}
+							alt={current.file}
+							style="transform: rotate({current.rotasjon ?? 0}deg); width: {storBredde ? `${storBredde}px` : 'auto'}; height: {storHoyde ? `${storHoyde}px` : 'auto'};"
+						/>
 					{:else}
 						<span class="ingen-preview">Ingen preview for {current.file}</span>
 					{/if}
@@ -526,6 +586,24 @@
 					</div>
 
 					<div class="stor-knapper">
+						<Button
+							type="button"
+							variant="outline"
+							aria-label="Roter mot klokken"
+							title="Roter mot klokken"
+							onclick={() => void roter(-90)}
+						>
+							<RotateCcwIcon aria-hidden="true" />
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							aria-label="Roter med klokken"
+							title="Roter med klokken"
+							onclick={() => void roter(90)}
+						>
+							<RotateCwIcon aria-hidden="true" />
+						</Button>
 						<Button type="button" disabled={viewerIndex === 0} onclick={() => stepViewer(-1)}>
 							<ChevronLeftIcon aria-hidden="true" />
 							Forrige
@@ -887,7 +965,9 @@
 	.stor-bilde {
 		display: grid;
 		place-items: center;
-		min-height: 0;
+		/* Eksplisitt høyde: roterte bilder (90/270) får da et stabilt mål å
+		   tilpasses — ellers vokser boksen med bildet og målingen blir 0. */
+		height: 78vh;
 		background: rgba(127, 127, 127, 0.08);
 		border-radius: 0.5rem;
 		overflow: hidden;

@@ -38,7 +38,8 @@ export const GET: RequestHandler = async ({ params }) => {
 							preview: b.preview,
 							rating: b.rating,
 							flag: b.flag,
-							tags: b.tags
+							tags: b.tags,
+							rotasjon: b.rotasjon
 						})
 					)
 					.join('\n') + '\n{"ferdig":true}\n';

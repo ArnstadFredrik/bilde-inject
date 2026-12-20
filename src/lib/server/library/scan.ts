@@ -24,6 +24,8 @@ export interface LibraryImage {
 	/** Plukkflagg (xmpDM:pick=1) — uavhengig av rating. */
 	flag: boolean;
 	tags: string[];
+	/** Visningsrotasjon i grader (db-indeks); 0/undefined når ikke indeksert. */
+	rotasjon?: number;
 }
 
 export interface ProjectDetail {

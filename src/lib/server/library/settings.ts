@@ -28,8 +28,15 @@ export function dbInstans(): DatabaseSync {
 			rating INTEGER NOT NULL DEFAULT 0,
 			flag INTEGER NOT NULL DEFAULT 0,
 			tags TEXT NOT NULL DEFAULT '[]',
+			rotasjon INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (prosjekt, subfolder, fil)
 		)`);
+		// Migrering for db-er opprettet før rotasjon-kolonnen.
+		try {
+			db.exec('ALTER TABLE bilde ADD COLUMN rotasjon INTEGER NOT NULL DEFAULT 0');
+		} catch {
+			// Kolonnen finnes fra før.
+		}
 		db.exec(`CREATE TABLE IF NOT EXISTS indeks (
 			prosjekt TEXT PRIMARY KEY,
 			fingeravtrykk TEXT NOT NULL,

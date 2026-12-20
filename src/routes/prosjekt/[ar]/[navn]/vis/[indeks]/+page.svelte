@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, XIcon } from '@lucide/svelte';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, RotateCcwIcon, RotateCwIcon, XIcon } from '@lucide/svelte';
 	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
 	import { StarIcon } from '@lucide/svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
@@ -284,6 +284,53 @@
 	function dobbeltklikk() {
 		nullstillZoom();
 	}
+
+	// Visningsrotasjon (db-persistert, ±90° per trykk) — ingen XMP-redigering.
+	let bildeElement: HTMLImageElement | null = $state(null);
+
+	function passendeStorrelse(): void {
+		// CSS max-width/max-height begrenser boksen FØR rotasjon, så 90/270
+		// ville flyte utenfor. Beregn eksplisitt bredde/høyde slik at den
+		// ROTERTE boksen passer: bytt ledd når rotasjon er 90/270.
+		const img = bildeElement;
+		if (!img || !img.naturalWidth) return;
+		const omrade = img.parentElement;
+		if (!omrade) return;
+		const natW = img.naturalWidth;
+		const natH = img.naturalHeight;
+		const byttet = ((current?.rotasjon ?? 0) % 180) !== 0;
+		const effW = byttet ? natH : natW;
+		const effH = byttet ? natW : natH;
+		const s = Math.min(omrade.clientWidth / effW, omrade.clientHeight / effH, 1);
+		img.style.width = `${Math.round(natW * s)}px`;
+		img.style.height = `${Math.round(natH * s)}px`;
+	}
+
+	$effect(() => {
+		// Når rotasjon eller bilde endres: kalkuler passerende storrelse.
+		void current?.rotasjon;
+		void current?.file;
+		passendeStorrelse();
+	});
+
+	async function roter(delta: -90 | 90) {
+		if (!current) return;
+		haptikk('selection');
+		current.rotasjon = (((current.rotasjon ?? 0) + delta) % 360 + 360) % 360;
+		try {
+			const res = await fetch(`/prosjekt/${ar}/${encodeURIComponent(navn)}/roter`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ file: current.file, subfolder: current.subfolder, delta })
+			});
+			if (res.ok) {
+				const data = (await res.json()) as { rotasjon: number };
+				current.rotasjon = data.rotasjon;
+			}
+		} catch {
+			// db-innstillingen mislyktes — lokal rotasjon beholdes for sesjonen.
+		}
+	}
 </script>
 
 <svelte:head><title>{navn} · bilde {indeks + 1}</title></svelte:head>
@@ -309,9 +356,11 @@
 		>
 			{#if previewUrl(current)}
 				<img
+					bind:this={bildeElement}
 					src={previewUrl(current)!}
 					alt={current.file}
-					style="transform: translate({panX}px, {panY}px) scale({skala});"
+					onload={passendeStorrelse}
+					style="transform: rotate({current.rotasjon ?? 0}deg) translate({panX}px, {panY}px) scale({skala});"
 				/>
 			{:else}
 				<span class="ingen-preview">Ingen preview for {current.file}</span>
@@ -331,6 +380,22 @@
 					onclick={() => step(-1)}
 				>
 					<ChevronLeftIcon aria-hidden="true" />
+				</button>
+				<button
+					type="button"
+					class="ikonknapp"
+					aria-label="Roter mot klokken"
+					onclick={() => void roter(-90)}
+				>
+					<RotateCcwIcon aria-hidden="true" />
+				</button>
+				<button
+					type="button"
+					class="ikonknapp"
+					aria-label="Roter med klokken"
+					onclick={() => void roter(90)}
+				>
+					<RotateCwIcon aria-hidden="true" />
 				</button>
 				<div class="rating" aria-label="Vurdering">
 					<Rating

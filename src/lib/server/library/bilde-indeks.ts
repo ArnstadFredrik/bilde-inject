@@ -37,6 +37,8 @@ function prosjektDir(root: string, ar: number, navn: string): string {
 
 export interface IndeksRad extends LibraryImage {
 	mtime_ms: number;
+	/** Visningsrotasjon i grader (0/90/180/270, med klokken). */
+	rotasjon: number;
 }
 
 // ---------------------------------------------------------------- lesing
@@ -44,7 +46,7 @@ export interface IndeksRad extends LibraryImage {
 export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 	const rader = dbInstans()
 		.prepare(
-			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags
+			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon
 			 FROM bilde WHERE prosjekt = ?
 			 ORDER BY raw DESC, subfolder ASC, fil COLLATE NOCASE ASC`
 		)
@@ -57,6 +59,7 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 		rating: number;
 		flag: number;
 		tags: string;
+		rotasjon: number;
 	}>;
 	return rader.map((rad) => ({
 		file: rad.fil,
@@ -66,6 +69,7 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 		rating: rad.rating,
 		flag: rad.flag === 1,
 		tags: JSON.parse(rad.tags) as string[],
+		rotasjon: rad.rotasjon,
 		mtime_ms: rad.mtime_ms
 	}));
 }
@@ -135,10 +139,12 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 	const key = nokkel(ar, navn);
 	const eksisterende = new Map<
 		string,
-		{ mtime_ms: number; rating: number; flag: number; tags: string }
+		{ mtime_ms: number; rating: number; flag: number; tags: string; rotasjon: number }
 	>();
 	for (const rad of db
-		.prepare('SELECT subfolder, fil, mtime_ms, rating, flag, tags FROM bilde WHERE prosjekt = ?')
+		.prepare(
+			'SELECT subfolder, fil, mtime_ms, rating, flag, tags, rotasjon FROM bilde WHERE prosjekt = ?'
+		)
 		.all(key) as Array<{
 		subfolder: string;
 		fil: string;
@@ -146,17 +152,19 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 		rating: number;
 		flag: number;
 		tags: string;
+		rotasjon: number;
 	}>) {
 		eksisterende.set(`${rad.subfolder}/${rad.fil}`, rad);
 	}
 
 	const visteNokler = new Set<string>();
 	const upsert = db.prepare(
-		`INSERT INTO bilde (prosjekt, subfolder, fil, raw, mtime_ms, preview, rating, flag, tags)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO bilde (prosjekt, subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(prosjekt, subfolder, fil) DO UPDATE SET
 			raw = excluded.raw, mtime_ms = excluded.mtime_ms, preview = excluded.preview,
-			rating = excluded.rating, flag = excluded.flag, tags = excluded.tags`
+			rating = excluded.rating, flag = excluded.flag, tags = excluded.tags,
+			rotasjon = excluded.rotasjon`
 	);
 
 	async function ga(relDir: string): Promise<void> {
@@ -187,16 +195,19 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 			// ny eller endret — ellers bevares db-raden (rating/flagg som er
 			// skrevet via db kan være nyere enn sidecaren på disk).
 			const gammel = eksisterende.get(bildeNokkel);
-			let meta: { rating: number; flag: boolean; tags: string[] } | null = null;
+			let meta: { rating: number; flag: boolean; tags: string[]; rotasjon: number } | null = null;
 			if (!gammel || Math.abs(gammel.mtime_ms - mtime) > 1) {
 				const imagePath = filePath;
 				const lest = (await readSidecar(imagePath)) ?? (await readRrdata(imagePath));
-				meta = lest ? { rating: lest.rating, flag: lest.flag === true, tags: lest.tags } : null;
+				meta = lest
+					? { rating: lest.rating, flag: lest.flag === true, tags: lest.tags, rotasjon: 0 }
+					: null;
 			} else {
 				meta = {
 					rating: gammel.rating,
 					flag: gammel.flag === 1,
-					tags: JSON.parse(gammel.tags) as string[]
+					tags: JSON.parse(gammel.tags) as string[],
+					rotasjon: gammel.rotasjon
 				};
 			}
 			const previewName = `${name}.webp`;
@@ -212,7 +223,8 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 				previewFinnes ? previewName : null,
 				meta?.rating ?? 0,
 				meta?.flag === true ? 1 : 0,
-				JSON.stringify(meta?.tags ?? [])
+				JSON.stringify(meta?.tags ?? []),
+				meta?.rotasjon ?? 0
 			);
 		}
 		mapper.sort((a, b) => {
@@ -356,4 +368,29 @@ export function oppdaterBildeMeta(
 /** Tømmer ventende XMP-skriv ved oppstart (f.eks. etter en krasjet prosess). */
 export function tømXmpKoVedOppstart(): void {
 	planlegg('xmp-skriv', 0);
+}
+
+/**
+ * Roterer et bilde 90° med/uten klokken og lagrer visningsrotasjonen i db.
+ * Rent visningsinnstilling — skrives IKKE til XMP-sidecaren (appen har
+ * bevisst ingen redigeringsfunksjoner), men overlever reload og restart.
+ * Returnerer ny rotasjon i grader.
+ */
+export function roterBilde(
+	ar: number,
+	navn: string,
+	subfolder: string,
+	fil: string,
+	delta: -90 | 90
+): number {
+	initDb();
+	const key = nokkel(ar, navn);
+	const rad = dbInstans()
+		.prepare('SELECT rotasjon FROM bilde WHERE prosjekt = ? AND subfolder = ? AND fil = ?')
+		.get(key, subfolder, fil) as { rotasjon: number } | undefined;
+	const ny = ((((rad?.rotasjon ?? 0) + delta) % 360) + 360) % 360;
+	dbInstans()
+		.prepare('UPDATE bilde SET rotasjon = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?')
+		.run(ny, key, subfolder, fil);
+	return ny;
 }
