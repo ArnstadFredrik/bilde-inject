@@ -157,10 +157,11 @@
 		tagFilter = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
 	}
 
+	// Manglende webp → on-demand embedded preview fra RAW-filen (exiftool).
 	const previewUrl = (image: LibraryImage) =>
 		image.preview
 			? `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview/${encodeURIComponent(image.preview)}`
-			: null;
+			: `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview-embedded/${encodeURIComponent(image.file)}`;
 
 	// Storvisning: indeks inn i den filtrerte lista.
 	let viewerOpen = $state(false);
@@ -420,6 +421,12 @@
 								alt={image.file}
 								loading={index < 12 ? 'eager' : 'lazy'}
 								fetchpriority={index < 12 ? 'high' : 'auto'}
+								onerror={(e) => {
+									// Fant ingen embedded preview heller — vis plassholder.
+									const ramme = (e.currentTarget as HTMLImageElement).closest('.ramme');
+									if (ramme) ramme.classList.add('uten-preview');
+									(e.currentTarget as HTMLImageElement).style.display = 'none';
+								}}
 							/>
 						{:else}
 							<span class="ingen-preview" aria-hidden="true">Ingen preview</span>
@@ -765,6 +772,18 @@
 	}
 
 	.ingen-preview {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		height: 100%;
+		opacity: 0.6;
+		font-size: 0.85rem;
+	}
+
+	/* Plassholder når embedded preview også feilet (img skjules av onerror);
+	   klassen settes fra JS, derfor :global-wrapper for scoping */
+	:global(.ramme.uten-preview)::after {
+		content: 'Ingen preview';
 		display: grid;
 		place-items: center;
 		width: 100%;

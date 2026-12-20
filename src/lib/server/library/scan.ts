@@ -2,6 +2,7 @@ import path from 'node:path';
 import { readdir, stat } from 'node:fs/promises';
 import { sanitizeProjectName } from './paths';
 import { readSidecar } from './xmp';
+import { readRrdata } from './rrdata';
 import { PREVIEW_DIR } from './preview';
 
 export interface ProjectSummary {
@@ -96,7 +97,10 @@ export async function* scanProjectIter(root: string, year: number, name: string)
 			const previewExists = await stat(path.join(projectDir, PREVIEW_DIR, previewName))
 				.then((s) => s.isFile())
 				.catch(() => false);
-			const meta = await readSidecar(path.join(sourceDir, file));
+			// XMP-sidecar har forrang; .rrdata (RapidRAW JSON) er reservemeta
+			// når bildet mangler XMP (prosjekt lagt direkte i biblioteket).
+			const meta =
+				(await readSidecar(path.join(sourceDir, file))) ?? (await readRrdata(path.join(sourceDir, file)));
 			yield {
 				file,
 				subfolder,

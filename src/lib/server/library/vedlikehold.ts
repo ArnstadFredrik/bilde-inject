@@ -3,6 +3,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { erSidecarFil } from './scan';
 import { generatePreview, PREVIEW_DIR } from './preview';
 import { sidecarPath, writeSidecar } from './xmp';
+import { readRrdata } from './rrdata';
 
 export interface VedlikeholdEvent {
 	type: 'start' | 'fil' | 'fullfort';
@@ -71,7 +72,10 @@ export async function vedlikeholdProsjekt(
 		if (sidecarFinnes) {
 			sidecar = 'gjenbrukt';
 		} else {
-			await writeSidecar(bildePath, { rating: 0, tags: [] });
+			// Prosjekt lagt direkte i biblioteket: .rrdata (RapidRAW) kan ha
+			// rating/flag/tags — seed den nye sidecaren fra den, ellers 0.
+			const rr = await readRrdata(bildePath);
+			await writeSidecar(bildePath, rr ?? { rating: 0, tags: [] });
 			sidecar = 'ny';
 		}
 		if (sidecar === 'ny') resultat.sidecarerNy += 1;

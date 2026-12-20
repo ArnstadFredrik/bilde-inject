@@ -68,6 +68,52 @@ describe('scan', () => {
 		expect(raf).toMatchObject({ subfolder: 'raw', preview: null, rating: 0, tags: [] });
 	});
 
+	it('leser .rrdata (RapidRAW JSON) som reservemeta når bildet mangler XMP', async () => {
+		const project = path.join(library, '2021', 'RapidRAW');
+		await mkdir(path.join(project, 'raw'), { recursive: true });
+		// pick-flagg + 5 stjerner, ingen XMP-sidecar
+		await writeFile(path.join(project, 'raw', 'IMG_2231.NEF'), 'NEF-innhold', { flag: 'wx' });
+		await writeFile(
+			path.join(project, 'raw', 'IMG_2231.NEF.rrdata'),
+			JSON.stringify({ version: 1, rating: 5, flag: 'pick', tags: null, adjustments: {} }),
+			{ flag: 'wx' }
+		);
+		// reject-flagg → appens avvis-semantikk (rating −1)
+		await writeFile(path.join(project, 'raw', 'IMG_2232.NEF'), 'NEF-innhold', { flag: 'wx' });
+		await writeFile(
+			path.join(project, 'raw', 'IMG_2232.NEF.rrdata'),
+			JSON.stringify({ version: 1, rating: 3, flag: 'reject', tags: ['gris'] }),
+			{ flag: 'wx' }
+		);
+		// XMP vinner over .rrdata
+		await writeFile(path.join(project, 'raw', 'IMG_2233.NEF'), 'NEF-innhold', { flag: 'wx' });
+		await writeSidecar(path.join(project, 'raw', 'IMG_2233.NEF'), { rating: 2, tags: ['xmp'] });
+		await writeFile(
+			path.join(project, 'raw', 'IMG_2233.NEF.rrdata'),
+			JSON.stringify({ version: 1, rating: 5, flag: 'pick', tags: ['rrdata'] }),
+			{ flag: 'wx' }
+		);
+
+		const detail = await scanProject(library, 2021, 'RapidRAW');
+		expect(detail.images).toHaveLength(3);
+		expect(detail.images.find((i) => i.file === 'IMG_2231.NEF')).toMatchObject({
+			rating: 5,
+			flag: true,
+			tags: []
+		});
+		expect(detail.images.find((i) => i.file === 'IMG_2232.NEF')).toMatchObject({
+			rating: -1,
+			flag: false,
+			tags: ['gris']
+		});
+		// XMP-sidecar har forrang når begge finnes
+		expect(detail.images.find((i) => i.file === 'IMG_2233.NEF')).toMatchObject({
+			rating: 2,
+			flag: false,
+			tags: ['xmp']
+		});
+	});
+
 	it('avviser ugyldige år, sti-triks og prosjekter som ikke finnes', async () => {
 		await expect(scanProject(library, 22, 'Full')).rejects.toThrow(/Ugyldig år/);
 		await expect(scanProject(library, 2022, '../2023')).rejects.toThrow(/Ugyldig prosjektnavn/);

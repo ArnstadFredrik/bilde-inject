@@ -84,10 +84,11 @@
 		void goto(`/prosjekt/${ar}/${encodeURIComponent(navn)}?vis=${indeks}`);
 	}
 
+	// Manglende webp → on-demand embedded preview fra RAW-filen (exiftool).
 	const previewUrl = (image: LibraryImage) =>
 		image.preview
 			? `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview/${encodeURIComponent(image.preview)}`
-			: null;
+			: `/prosjekt/${ar}/${encodeURIComponent(navn)}/preview-embedded/${encodeURIComponent(image.file)}`;
 
 	// Samme persist som prosjekt-siden: optimistisk, rollback ved feil.
 	let saveError = $state('');

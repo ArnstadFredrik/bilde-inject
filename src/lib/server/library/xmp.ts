@@ -92,7 +92,7 @@ function pickForMeta(rating: number, flag: boolean): number {
 	return flag ? 1 : 0;
 }
 
-function clampRating(rating: number): number {
+export function clampRating(rating: number): number {
 	if (!Number.isInteger(rating) || rating < -1 || rating > 5) {
 		throw new Error(`Rating må være −1 (avvis) eller et heltall 0–5, fikk ${rating}`);
 	}
