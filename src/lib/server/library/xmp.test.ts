@@ -83,6 +83,35 @@ describe('xmp-sidecar', () => {
 		expect(await readSidecar(medStjerner)).toMatchObject({ rating: 3, flag: true });
 	});
 
+	it('rydder bort duplikat-pick som RapidRAW kan etterlate (ulovlig XML)', async () => {
+		const image = await makeImage('duplikat.jpg');
+		// Nøyaktig formen RapidRAW skrev (pick både etter Rating og etter MetadataDate)
+		const duplikat = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Bilde Inject">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmp:Rating="5" xmpDM:pick="1"
+   xmp:MetadataDate="2026-12-19T21:31:00.026Z"
+   xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
+   xmpDM:pick="1">
+   <dc:subject>
+    <rdf:Bag/>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+		await writeFile(sidecarPath(image), duplikat, 'utf8');
+		// Behold bildet flagget: rating 5 + flag → nøyaktig én pick="1" igjen
+		await writeSidecar(image, { rating: 5, tags: [], flag: true });
+		const content = await import('node:fs/promises').then((fs) => fs.readFile(sidecarPath(image), 'utf8'));
+		expect(content.match(/xmpDM:pick="-?[0-9]"/g)).toHaveLength(1);
+		expect(content).toMatch(/xmp:Rating="5"/);
+		expect(content).toMatch(/xmpDM:pick="1"/);
+	});
+
 	it('oppdaterer pick-attributten i en RapidRAW-sidecar uten å ødelegge strukturen', async () => {
 		const image = await makeImage('rapidraw.jpg');
 		const rapidrawXmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>

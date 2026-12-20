@@ -132,13 +132,17 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 	}
 
 	// Hold xmpDM:pick i sync (Adobe Dynamic Media-konvensjon, lest av bl.a.
-	// RapidRAW og digiKam): avvis → −1, flagg → 1, ellers 0. Eksisterende
-	// attributt erstattes, manglende settes inn etter xmp:Rating.
+	// RapidRAW og digiKam): avvis → −1, flagg → 1, ellers 0. RapidRAW kan
+	// skrive pick på nytt og etterlate gamle forekomster (ulovlig XML med
+	// duplikat-attributt), så alle eksisterende fjernes og nøyaktig én settes
+	// inn rett etter xmp:Rating — eller i rdf:Description-taggen hvis Rating
+	// er i elementform.
 	const pick = pickForMeta(rating, flag);
-	if (/xmpDM:pick="-?[0-9]"/.test(result)) {
-		result = result.replace(/xmpDM:pick="-?[0-9]"/, `xmpDM:pick="${pick}"`);
-	} else if (/xmp:Rating="-?[0-9]"/.test(result)) {
+	result = result.replace(/\s?xmpDM:pick="-?[0-9]"/g, '');
+	if (/xmp:Rating="-?[0-9]"/.test(result)) {
 		result = result.replace(/xmp:Rating="-?[0-9]"/, `xmp:Rating="${rating}" xmpDM:pick="${pick}"`);
+	} else if (/<rdf:Description\b[^>]*>/.test(result)) {
+		result = result.replace(/<rdf:Description\b([^>]*?)\/?>/, `<rdf:Description$1 xmpDM:pick="${pick}">`);
 	}
 
 	const subject = `<dc:subject>\n    ${bagXml(meta.tags)}\n   </dc:subject>`;
