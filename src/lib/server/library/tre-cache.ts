@@ -73,26 +73,29 @@ export async function beregnTre(root: string): Promise<ProsjektTre> {
 /**
  * Rimelig fingeravtrykk av bibliotekets bilde-struktur: rekursiv mappe-
  * liste per prosjekt med klassifiserte bilde-navn (raw/bilde), sortert.
- * Ingen stat()-kall og ingen sidecar-lesing — sidecarter, .rrdata og
- * .preview påvirker det ikke, så rating-skriv og preview-generering
- * ugyldiggjør ikke treet.
+ *
+ * Bruker KUN readdir av navn — ingen stat() og ingen d_type-oppslag:
+ * virtiofs/Docker-mounts returnerer ofte DT_UNKNOWN, og da gjør Node
+ * ett stat()-kall per fil (650+ syscalls = sekunder over tunnelen).
+ * Sidecarter og .preview påvirker det ikke, så rating-skriv og preview-
+ * generering ugyldiggjør ikke treet.
  */
 export async function treFingeravtrykk(root: string): Promise<string> {
 	const ekskluder = await hentEkskluderMatchere();
 	const deler: string[] = [];
 
-	const yearEntries = await readdir(root, { withFileTypes: true }).catch(() => []);
-	for (const year of yearEntries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-		if (!year.isDirectory() || !/^\d{4}$/.test(year.name)) continue;
-		deler.push(`ÅR ${year.name}`);
-		const yearDir = path.join(root, year.name);
-		const projectEntries = await readdir(yearDir, { withFileTypes: true }).catch(() => []);
-		for (const project of projectEntries.sort((a, b) => a.name.localeCompare(b.name, 'nb'))) {
-			if (!project.isDirectory() || project.name !== sanitizeProjectName(project.name)) continue;
-			deler.push(`P ${year.name}/${project.name}`);
+	const yearNames = (await readdir(root).catch(() => [])).sort();
+	for (const yearName of yearNames) {
+		if (!/^\d{4}$/.test(yearName)) continue;
+		deler.push(`ÅR ${yearName}`);
+		const yearDir = path.join(root, yearName);
+		const projectNames = (await readdir(yearDir).catch(() => [])).sort();
+		for (const projectName of projectNames) {
+			if (projectName !== sanitizeProjectName(projectName)) continue;
+			deler.push(`P ${yearName}/${projectName}`);
 			await fingeravtrykkMappe(
-				path.join(yearDir, project.name),
-				`${year.name}/${project.name}`,
+				path.join(yearDir, projectName),
+				`${yearName}/${projectName}`,
 				deler,
 				ekskluder
 			);
@@ -107,18 +110,28 @@ async function fingeravtrykkMappe(
 	deler: string[],
 	ekskluder: Array<(navn: string) => boolean>
 ): Promise<void> {
-	const entries = await readdir(absDir, { withFileTypes: true }).catch(() => []);
+	const names = (await readdir(absDir).catch(() => [])).sort();
 	const filer: string[] = [];
-	for (const entry of entries) {
-		if (entry.isDirectory()) {
-			if (entry.name.startsWith('.') || entry.name === PREVIEW_DIR) continue;
-			if (erEkskludert(entry.name, ekskluder)) continue;
-			await fingeravtrykkMappe(path.join(absDir, entry.name), `${relDir}/${entry.name}`, deler, ekskluder);
-		} else if (!entry.isFile() || entry.name.startsWith('.') || erSidecarFil(entry.name)) continue;
-		else if (erEkskludert(entry.name, ekskluder) || classify(entry.name) === 'other') continue;
-		else filer.push(entry.name);
+	const mapper: string[] = [];
+	for (const name of names) {
+		if (name.startsWith('.')) continue;
+		if (erEkskludert(name, ekskluder)) continue;
+		// Undermapper går vi gjennom; PREVIEW_DIR inneholder bare previews.
+		// Filen kan være mappe eller fil — navnbasisert klassifisering:
+		// bilde-etternavn = bilde, .xmp/.rrdata = sidecar, ellers prøver vi
+		// som undermappe (feiler stille for filer uten bilde-etternavn).
+		if (erSidecarFil(name)) continue;
+		if (classify(name) === 'other') {
+			if (name === PREVIEW_DIR) continue;
+			mapper.push(name);
+		} else {
+			filer.push(name);
+		}
 	}
-	if (filer.length > 0) deler.push(`F ${relDir}: ${filer.sort().join(',')}`);
+	if (filer.length > 0) deler.push(`F ${relDir}: ${filer.join(',')}`);
+	for (const mappe of mapper) {
+		await fingeravtrykkMappe(path.join(absDir, mappe), `${relDir}/${mappe}`, deler, ekskluder);
+	}
 }
 
 // Fingeravtrykket memoiseres kort i minnet — /prosjekter kan lastes flere
