@@ -1,20 +1,58 @@
 import { scanProjectIter } from '#lib/server/library/scan';
 import { libraryRoot } from '#lib/server/library/config';
+import {
+	hentIndekserteBilder,
+	lagretFingeravtrykk,
+	prosjektFingeravtrykk,
+	planleggProsjektIndeks
+} from '#lib/server/library/bilde-indeks';
 import { error, json, type RequestHandler } from '@sveltejs/kit';
 
 /**
- * Strømmer prosjektets bilder som NDJSON — én linje per bilde etter hvert
- * som skanningen finner dem — slik at prosjekt-siden kan tegne grid-et
- * fortløpende mens importen/preview-byggingen fortsatt går.
- * Siste linje er {"ferdig":true}.
+ * Strømmer prosjektets bilder som NDJSON — én linje per bilde.
+ *
+ * Når prosjektet er indeksert i db (og fingeravtrykket av strukturen er
+ * uendret), sendes alle bildene fra SQLite i én slurv — ingen disk-gang
+ * per request. Uten gyldig indeks strømmes disk-skanningen fortløpende
+ * (slik at prosjekt-siden tegner under import/preview-bygging) og en
+ * indeksering planlegges i bakgrunnen.
  */
 export const GET: RequestHandler = async ({ params }) => {
-	const ar = String(params.ar);
+	const ar = Number(params.ar);
 	const navn = String(params.navn);
-
-	const iter = scanProjectIter(libraryRoot(), Number(ar), navn);
+	if (!Number.isInteger(ar)) error(400, 'Ugyldig år');
 
 	const encoder = new TextEncoder();
+	const bilder = hentIndekserteBilder(ar, navn);
+	if (bilder.length > 0) {
+		const fp = await prosjektFingeravtrykk(libraryRoot(), ar, navn);
+		if (fp === lagretFingeravtrykk(ar, navn)) {
+			// Indeksen er fersk — server alt fra db på én slurr.
+			const kropp =
+				bilder
+					.map((b) =>
+						JSON.stringify({
+							file: b.file,
+							subfolder: b.subfolder,
+							raw: b.raw,
+							preview: b.preview,
+							rating: b.rating,
+							flag: b.flag,
+							tags: b.tags
+						})
+					)
+					.join('\n') + '\n{"ferdig":true}\n';
+			return new Response(kropp, {
+				headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' }
+			});
+		}
+		// Strukturen endret seg — server indeksen (nesten fersk) og oppdater i bakgrunnen.
+		planleggProsjektIndeks(ar, navn, 0);
+	}
+
+	const iter = scanProjectIter(libraryRoot(), ar, navn);
+	planleggProsjektIndeks(ar, navn, 5_000);
+
 	const stream = new ReadableStream({
 		async start(controller) {
 			try {

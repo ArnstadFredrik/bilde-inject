@@ -1,0 +1,355 @@
+import path from 'node:path';
+import { readdir, stat } from 'node:fs/promises';
+import { libraryRoot } from './config';
+import { classify, sanitizeProjectName } from './paths';
+import { PREVIEW_DIR } from './preview';
+import { erSidecarFil } from './scan';
+import type { LibraryImage } from './scan';
+import { readRrdata } from './rrdata';
+import { dbInstans, erEkskludert, hentEkskluderMatchere, initDb } from './settings';
+import { registrerJobb, planlegg } from './jobbko';
+import { readSidecar, writeSidecar } from './xmp';
+import { listProjects, listYears } from './scan';
+
+/**
+ * Bilde-indeks i SQLite: data om hvert bilde (sti, raw, preview, rating,
+ * flagg, tags) lagres pr prosjekt i bakgrunnen på serversiden — frontend
+ * er ikke involvert. Når et prosjekt er indeksert, serveres bildene fra
+ * db (millisekunder) i stedet for en skanning med stat + sidecar-lesing
+ * per fil (sekunder over tunge mounts).
+ *
+ * Skrivevei (rating/flagg): endringen skriver til db umiddelbart og legges
+ * i xmp_ko-køen; en de-Bouncet bakgrunnsjobb tømmer køen til XMP-sidecarer
+ * på disk. UI-et svarer dermed øyeblikkelig, og filskriving skjer aldri på
+ * request-tråden. Køen ligger i db, så en restart mister ikke ventende
+ * skriv — de tømmes ved neste oppstart.
+ */
+
+const SAFE_YEAR = /^\d{4}$/;
+
+function nokkel(ar: number | string, navn: string): string {
+	return `${ar}/${sanitizeProjectName(navn)}`;
+}
+
+function prosjektDir(root: string, ar: number, navn: string): string {
+	return path.join(root, String(ar), sanitizeProjectName(navn));
+}
+
+export interface IndeksRad extends LibraryImage {
+	mtime_ms: number;
+}
+
+// ---------------------------------------------------------------- lesing
+
+export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
+	const rader = dbInstans()
+		.prepare(
+			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags
+			 FROM bilde WHERE prosjekt = ?
+			 ORDER BY raw DESC, subfolder ASC, fil COLLATE NOCASE ASC`
+		)
+		.all(nokkel(ar, navn)) as Array<{
+		subfolder: string;
+		fil: string;
+		raw: number;
+		mtime_ms: number;
+		preview: string | null;
+		rating: number;
+		flag: number;
+		tags: string;
+	}>;
+	return rader.map((rad) => ({
+		file: rad.fil,
+		subfolder: rad.subfolder,
+		raw: rad.raw === 1,
+		preview: rad.preview,
+		rating: rad.rating,
+		flag: rad.flag === 1,
+		tags: JSON.parse(rad.tags) as string[],
+		mtime_ms: rad.mtime_ms
+	}));
+}
+
+export function indeksFinnes(ar: number, navn: string): boolean {
+	const rad = dbInstans()
+		.prepare('SELECT COUNT(*) AS n FROM bilde WHERE prosjekt = ?')
+		.get(nokkel(ar, navn)) as { n: number };
+	return rad.n > 0;
+}
+
+/**
+ * Rimelig fingeravtrykk av prosjektets bilde-struktur (readdir av navn,
+ * ingen stat — se tre-cache). Uendret fingeravtrykk = indeksen er fortsatt
+ * gyldig, og /bilder kan svare utelukkende fra db.
+ */
+export async function prosjektFingeravtrykk(root: string, ar: number, navn: string): Promise<string> {
+	const ekskluder = await hentEkskluderMatchere();
+	const deler: string[] = [];
+	await fpMappe(prosjektDir(root, ar, navn), '', deler, ekskluder);
+	return deler.join('\n');
+}
+
+async function fpMappe(
+	absDir: string,
+	relDir: string,
+	deler: string[],
+	ekskluder: Array<(navn: string) => boolean>
+): Promise<void> {
+	const names = (await readdir(absDir).catch(() => [])) as string[];
+	const filer: string[] = [];
+	const mapper: string[] = [];
+	for (const name of names) {
+		if (name.startsWith('.')) continue;
+		if (erEkskludert(name, ekskluder)) continue;
+		if (erSidecarFil(name)) continue;
+		if (classify(name) === 'other') {
+			if (name === PREVIEW_DIR) continue;
+			mapper.push(name);
+		} else {
+			filer.push(name);
+		}
+	}
+	if (filer.length > 0) deler.push(`F ${relDir}: ${filer.sort().join(',')}`);
+	for (const mappe of mapper.sort()) {
+		await fpMappe(path.join(absDir, mappe), relDir ? `${relDir}/${mappe}` : mappe, deler, ekskluder);
+	}
+}
+
+export function lagretFingeravtrykk(ar: number, navn: string): string | null {
+	const rad = dbInstans()
+		.prepare('SELECT fingeravtrykk FROM indeks WHERE prosjekt = ?')
+		.get(nokkel(ar, navn)) as { fingeravtrykk: string } | undefined;
+	return rad?.fingeravtrykk ?? null;
+}
+
+// ------------------------------------------------------------- indeksering
+
+/** Indekserer ett prosjekt i db (inkrementelt: sidecar leses bare for nye/endrede filer). */
+export async function indekserProsjekt(root: string, ar: number, navn: string): Promise<number> {
+	const db = dbInstans();
+	const dir = prosjektDir(root, ar, navn);
+	const dirInfo = await stat(dir).catch(() => null);
+	if (!dirInfo?.isDirectory()) return 0;
+
+	const ekskluder = await hentEkskluderMatchere();
+	const key = nokkel(ar, navn);
+	const eksisterende = new Map<
+		string,
+		{ mtime_ms: number; rating: number; flag: number; tags: string }
+	>();
+	for (const rad of db
+		.prepare('SELECT subfolder, fil, mtime_ms, rating, flag, tags FROM bilde WHERE prosjekt = ?')
+		.all(key) as Array<{
+		subfolder: string;
+		fil: string;
+		mtime_ms: number;
+		rating: number;
+		flag: number;
+		tags: string;
+	}>) {
+		eksisterende.set(`${rad.subfolder}/${rad.fil}`, rad);
+	}
+
+	const visteNokler = new Set<string>();
+	const upsert = db.prepare(
+		`INSERT INTO bilde (prosjekt, subfolder, fil, raw, mtime_ms, preview, rating, flag, tags)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(prosjekt, subfolder, fil) DO UPDATE SET
+			raw = excluded.raw, mtime_ms = excluded.mtime_ms, preview = excluded.preview,
+			rating = excluded.rating, flag = excluded.flag, tags = excluded.tags`
+	);
+
+	async function ga(relDir: string): Promise<void> {
+		const absDir = relDir ? path.join(dir, relDir) : dir;
+		const entries = await readdir(absDir, { withFileTypes: true }).catch(() => [] as import('node:fs').Dirent[]);
+		const mapper: string[] = [];
+		const filer: Array<{ name: string; raw: boolean }> = [];
+		for (const entry of entries) {
+			if (entry.isDirectory()) {
+				if (entry.name.startsWith('.') || entry.name === PREVIEW_DIR) continue;
+				if (erEkskludert(entry.name, ekskluder)) continue;
+				mapper.push(entry.name);
+			} else if (entry.isFile()) {
+				if (entry.name.startsWith('.') || erSidecarFil(entry.name)) continue;
+				if (erEkskludert(entry.name, ekskluder) || classify(entry.name) === 'other') continue;
+				filer.push({ name: entry.name, raw: classify(entry.name) === 'raw' });
+			}
+		}
+		filer.sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+		for (const { name, raw } of filer) {
+			const filePath = path.join(absDir, name);
+			const fileInfo = await stat(filePath).catch(() => null);
+			const mtime = fileInfo?.mtimeMs ?? 0;
+			const bildeNokkel = `${relDir}/${name}`;
+			visteNokler.add(bildeNokkel);
+
+			// Inkrementelt: rating/flagg/tags leses på nytt bare når filen er
+			// ny eller endret — ellers bevares db-raden (rating/flagg som er
+			// skrevet via db kan være nyere enn sidecaren på disk).
+			const gammel = eksisterende.get(bildeNokkel);
+			let meta: { rating: number; flag: boolean; tags: string[] } | null = null;
+			if (!gammel || Math.abs(gammel.mtime_ms - mtime) > 1) {
+				const imagePath = filePath;
+				const lest = (await readSidecar(imagePath)) ?? (await readRrdata(imagePath));
+				meta = lest ? { rating: lest.rating, flag: lest.flag === true, tags: lest.tags } : null;
+			} else {
+				meta = {
+					rating: gammel.rating,
+					flag: gammel.flag === 1,
+					tags: JSON.parse(gammel.tags) as string[]
+				};
+			}
+			const previewName = `${name}.webp`;
+			const previewFinnes = await stat(path.join(dir, PREVIEW_DIR, previewName))
+				.then((s) => s.isFile())
+				.catch(() => false);
+			upsert.run(
+				key,
+				relDir,
+				name,
+				raw ? 1 : 0,
+				mtime,
+				previewFinnes ? previewName : null,
+				meta?.rating ?? 0,
+				meta?.flag === true ? 1 : 0,
+				JSON.stringify(meta?.tags ?? [])
+			);
+		}
+		mapper.sort((a, b) => {
+			const rangering = (m: string) => (m === 'raw' ? 0 : m === 'bilde' ? 1 : 2);
+			return rangering(a) - rangering(b) || a.localeCompare(b, 'nb');
+		});
+		for (const m of mapper) {
+			await ga(relDir ? `${relDir}/${m}` : m);
+		}
+	}
+
+	await ga('');
+
+	// Filer som forsvant fra disken fjernes fra indeksen.
+	for (const borteNokkel of eksisterende.keys()) {
+		if (!visteNokler.has(borteNokkel)) {
+			const [subfolder, ...rest] = borteNokkel.split('/');
+			db.prepare('DELETE FROM bilde WHERE prosjekt = ? AND subfolder = ? AND fil = ?').run(
+				key,
+				subfolder,
+				rest.join('/')
+			);
+		}
+	}
+
+	const fingeravtrykk = await prosjektFingeravtrykk(root, ar, navn);
+	db.prepare(
+		'INSERT INTO indeks (prosjekt, fingeravtrykk, tid) VALUES (?, ?, ?) ON CONFLICT(prosjekt) DO UPDATE SET fingeravtrykk = excluded.fingeravtrykk, tid = excluded.tid'
+	).run(key, fingeravtrykk, Date.now());
+	return visteNokler.size;
+}
+
+// --------------------------------------------------------------- jobbkø
+
+/** Indekserer alle prosjekter i treet sekvensielt (oppstart / etter import). */
+async function indekserAlle(): Promise<void> {
+	const root = libraryRoot();
+	const { hentCachedTre } = await import('./tre-cache');
+	let prosjekter: Array<{ year: number; name: string }> = [];
+	const cached = hentCachedTre();
+	if (cached) {
+		prosjekter = cached.tre.projects.map((p) => ({ year: p.year, name: p.name }));
+	} else {
+		const years = await listYears(root);
+		for (const year of years) {
+			for (const p of await listProjects(root, year)) {
+				prosjekter.push({ year, name: p.name });
+			}
+		}
+	}
+	for (const { year, name } of prosjekter) {
+		try {
+			await indekserProsjekt(root, year, name);
+		} catch (e) {
+			console.error(`bilde-indeks: feilet for ${year}/${name}`, e);
+		}
+	}
+}
+
+registrerJobb('bilde-indeks', indekserAlle);
+
+/** Planlegger indeksering av ett prosjekt (de-Bouncet, single-flight). */
+export function planleggProsjektIndeks(ar: number | string, navn: string, forsinkelseMs = 0): void {
+	void (async () => {
+		const key = nokkel(ar, navn);
+		registrerJobb(`indeks:${key}`, async () => {
+			await indekserProsjekt(libraryRoot(), Number(ar), String(navn));
+		});
+		planlegg(`indeks:${key}`, forsinkelseMs);
+	})();
+}
+
+/** Planlegger full bibliotek-indeksering (alle prosjekter, sekvensielt). */
+export function planleggBibliotekIndeks(forsinkelseMs = 0): void {
+	planlegg('bilde-indeks', forsinkelseMs);
+}
+
+// ------------------------------------------------- XMP-skriving via db-ko
+
+export function leggIXmpKo(ar: number, navn: string, subfolder: string, fil: string, meta: { rating: number; flag: boolean; tags: string[] }): void {
+	dbInstans()
+		.prepare(
+			`INSERT INTO xmp_ko (prosjekt, subfolder, fil, rating, flag, tags)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(prosjekt, subfolder, fil) DO UPDATE SET
+				rating = excluded.rating, flag = excluded.flag, tags = excluded.tags`
+		)
+		.run(nokkel(ar, navn), subfolder, fil, meta.rating, meta.flag ? 1 : 0, JSON.stringify(meta.tags));
+}
+
+async function tømXmpKo(): Promise<void> {
+	const db = dbInstans();
+	const rader = db
+		.prepare('SELECT prosjekt, subfolder, fil, rating, flag, tags FROM xmp_ko')
+		.all() as Array<{ prosjekt: string; subfolder: string; fil: string; rating: number; flag: number; tags: string }>;
+	for (const rad of rader) {
+		const [aar, ...navnDeler] = rad.prosjekt.split('/');
+		try {
+			await writeSidecar(
+				path.join(prosjektDir(libraryRoot(), Number(aar), navnDeler.join('/')), rad.subfolder, rad.fil),
+				{ rating: rad.rating, flag: rad.flag === 1, tags: JSON.parse(rad.tags) as string[] }
+			);
+			db.prepare('DELETE FROM xmp_ko WHERE prosjekt = ? AND subfolder = ? AND fil = ?').run(
+				rad.prosjekt,
+				rad.subfolder,
+				rad.fil
+			);
+		} catch (e) {
+			console.error(`xmp-ko: feilet for ${rad.prosjekt}/${rad.subfolder}/${rad.fil}`, e);
+		}
+	}
+}
+
+registrerJobb('xmp-skriv', tømXmpKo);
+
+/**
+ * Skriver rating/flagg/tags til db (øyeblikkelig) og legger filskriving i
+ * køen — de-Bouncet bakgrunnstømming til XMP-sidecarer på disk.
+ */
+export function oppdaterBildeMeta(
+	ar: number,
+	navn: string,
+	subfolder: string,
+	fil: string,
+	meta: { rating: number; flag: boolean; tags: string[] }
+): void {
+	const key = nokkel(ar, navn);
+	dbInstans()
+		.prepare(
+			'UPDATE bilde SET rating = ?, flag = ?, tags = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?'
+		)
+		.run(meta.rating, meta.flag ? 1 : 0, JSON.stringify(meta.tags), key, subfolder, fil);
+	leggIXmpKo(ar, navn, subfolder, fil, meta);
+	planlegg('xmp-skriv', 2_000);
+}
+
+/** Tømmer ventende XMP-skriv ved oppstart (f.eks. etter en krasjet prosess). */
+export function tømXmpKoVedOppstart(): void {
+	planlegg('xmp-skriv', 0);
+}

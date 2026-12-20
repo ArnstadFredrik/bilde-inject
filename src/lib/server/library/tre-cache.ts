@@ -178,13 +178,11 @@ export interface TreResultat {
 export async function hentTre(): Promise<TreResultat> {
 	const cached = hentCachedTre();
 	if (!cached) {
-		// Første innlasting (eller ny db): beregn synkront og lagre —
-		// alle senere innlastinger svarer fra cachen.
-		const root = libraryRoot();
-		const tre = await beregnTre(root);
-		const fingeravtrykk = await treFingeravtrykk(root);
-		skrivCache(NOKKEL, JSON.stringify({ tre, fingeravtrykk, tid: Date.now() } satisfies CacheRad));
-		return { tre, fersk: true };
+		// Ingen cache: IKKE beregn synkront — prosjekt-oversikten skal
+		// alltid svare umiddelbart. Oppstartsvarmingen (eller denne
+		// planleggingen) bygger treet i bakgrunnen; klienten poller.
+		planlegg('prosjekt-tre', 0);
+		return { tre: { years: [], projects: [] }, fersk: false };
 	}
 	const fp = await fingeravtrykkMemo(libraryRoot());
 	if (fp === cached.fingeravtrykk) return { tre: cached.tre, fersk: true };

@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { libraryRoot } from '#lib/server/library/config';
 import { resolveInsideProject, resolveProjectDir } from '#lib/server/library/project-access';
-import { writeSidecar } from '#lib/server/library/xmp';
+import { oppdaterBildeMeta } from '#lib/server/library/bilde-indeks';
 import { statistikkUgyldig } from '#lib/server/library/stats-cache';
 import type { RequestHandler } from './$types';
 
@@ -45,11 +45,20 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	} catch (e) {
 		error(400, (e as Error).message);
 	}
+	// Sørg for at sidecar-katalogen er gyldig (resolvet) før db-skriven:
+	void imagePath;
 
 	try {
-		await writeSidecar(imagePath, { rating, tags: tags as string[], flag });
-		// Rating/flagg endrer statistikk-fordelingen — de-Bouncet oppdatering
-		// i bakgrunnen så hurtig rating i grid-et ikke utløser gjentatte ganger.
+		// Skriv gjennom db: UI-et ser endringen øyeblikkelig, XMP-sidecaren
+		// på disk tømmes de-Bouncet i bakgrunnen (xmp_ko → xmp-skriv-jobben).
+		oppdaterBildeMeta(
+			Number(params.ar),
+			String(params.navn),
+			subfolder,
+			file,
+			{ rating, flag, tags: tags as string[] }
+		);
+		// Rating/flagg endrer statistikk-fordelingen (leses fra sidecarer).
 		statistikkUgyldig(5_000);
 	} catch (e) {
 		error(400, (e as Error).message);

@@ -11,12 +11,39 @@ const DB_STI = resolve(process.env.SETTINGS_DB ?? 'data/innstillinger.db');
 
 let db: DatabaseSync | null = null;
 
-function dbInstans(): DatabaseSync {
+/** Delt db-instans (bilde-indeks m.fl. bruker samme SQLite-fil). */
+export function dbInstans(): DatabaseSync {
 	if (!db) {
 		mkdirSync(dirname(DB_STI), { recursive: true });
 		db = new DatabaseSync(DB_STI);
 		db.exec('CREATE TABLE IF NOT EXISTS innstilling (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL)');
 		db.exec('CREATE TABLE IF NOT EXISTS cache (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL, tid INTEGER NOT NULL)');
+		db.exec(`CREATE TABLE IF NOT EXISTS bilde (
+			prosjekt TEXT NOT NULL,
+			subfolder TEXT NOT NULL,
+			fil TEXT NOT NULL,
+			raw INTEGER NOT NULL DEFAULT 0,
+			mtime_ms INTEGER NOT NULL DEFAULT 0,
+			preview TEXT,
+			rating INTEGER NOT NULL DEFAULT 0,
+			flag INTEGER NOT NULL DEFAULT 0,
+			tags TEXT NOT NULL DEFAULT '[]',
+			PRIMARY KEY (prosjekt, subfolder, fil)
+		)`);
+		db.exec(`CREATE TABLE IF NOT EXISTS indeks (
+			prosjekt TEXT PRIMARY KEY,
+			fingeravtrykk TEXT NOT NULL,
+			tid INTEGER NOT NULL
+		)`);
+		db.exec(`CREATE TABLE IF NOT EXISTS xmp_ko (
+			prosjekt TEXT NOT NULL,
+			subfolder TEXT NOT NULL,
+			fil TEXT NOT NULL,
+			rating INTEGER NOT NULL,
+			flag INTEGER NOT NULL,
+			tags TEXT NOT NULL,
+			PRIMARY KEY (prosjekt, subfolder, fil)
+		)`);
 	}
 	return db;
 }

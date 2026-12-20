@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import { SearchIcon } from '@lucide/svelte';
@@ -10,6 +10,13 @@
 	let { data }: PageProps = $props();
 
 	let sok = $state('');
+
+	// Treet bygges i bakgrunnen ved tom cache — poll til det er klart.
+	$effect(() => {
+		if (!data.treOppdateres) return;
+		const timer = setInterval(() => void invalidateAll(), 1_500);
+		return () => clearInterval(timer);
+	});
 
 	/** Fuzzy: delstreng eller tegn i rekkefølge (subsekvens), på navn eller år. */
 	function subsekvens(tekst: string, sokt: string): boolean {
@@ -87,7 +94,11 @@
 	/>
 </div>
 
-{#if data.projects.length === 0}
+{#if data.projects.length === 0 && data.treOppdateres}
+	<p class="laster-prosjekter" role="status" transition:fade={{ duration: 150 }}>
+		Laster prosjekter fra biblioteket …
+	</p>
+{:else if data.projects.length === 0}
 	<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
 {:else if filtrert.length === 0}
 	<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok}».</p>
@@ -123,6 +134,12 @@
 		margin: 0 0 0.5rem;
 		font-size: 0.8rem;
 		opacity: 0.65;
+	}
+
+	.laster-prosjekter {
+		margin: 2rem 0;
+		font-size: 0.9rem;
+		opacity: 0.75;
 	}
 
 	.sokelinje {

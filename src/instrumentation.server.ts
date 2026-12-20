@@ -23,10 +23,17 @@ async function varm(): Promise<void> {
 	]);
 	await import('#lib/server/library/tre-cache'); // registrerer 'prosjekt-tre'
 	await import('#lib/server/library/stats-cache'); // registrerer 'statistikk'
+	const { planleggBibliotekIndeks, tømXmpKoVedOppstart } = await import(
+		'#lib/server/library/bilde-indeks'
+	); // registrerer 'bilde-indeks' + 'xmp-skriv'
 
 	initDb();
 	if (!lesCache('prosjektTre')) planlegg('prosjekt-tre', 0);
 	if (!lesCache('bibliotekStats')) planlegg('statistikk', 0);
+	// Bilde-indeks er inkrementell — oppdater alle prosjekter i bakgrunnen,
+	// og tøm ventende XMP-skriv som overlevde en restart.
+	planleggBibliotekIndeks(1_000);
+	tømXmpKoVedOppstart();
 }
 
 export function init(): Promise<void> {
