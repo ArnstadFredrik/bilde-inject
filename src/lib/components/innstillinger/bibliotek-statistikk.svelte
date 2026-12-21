@@ -283,7 +283,9 @@
 
 	.totallinje {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		/* Maks 2 kolonner — kortenes min-content ville ellers presse
+		   siden bredere enn viewporten på mobil */
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.75rem;
 		margin: 1rem 0;
 		padding: 0;
@@ -308,6 +310,7 @@
 
 	/* Mobil: tabellen scroller i sin egen beholder — aldri på selve siden */
 	.tabell-scroll {
+		width: 100%;
 		overflow-x: auto;
 		max-width: 100%;
 		-webkit-overflow-scrolling: touch;

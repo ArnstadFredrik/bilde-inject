@@ -12,6 +12,13 @@
 		border: 1px solid rgba(127, 127, 127, 0.35);
 		border-radius: 0.5rem;
 		padding: 0.6rem 0.9rem;
+		/* Kortene skal kunne krympe i grid-et (minmax(0, 1fr)) */
+		min-width: 0;
+	}
+
+	.kort :global([data-slot='label']),
+	.kort :global([data-slot='verdi']) {
+		overflow-wrap: anywhere;
 	}
 
 	.kort :global([data-slot='label']) {

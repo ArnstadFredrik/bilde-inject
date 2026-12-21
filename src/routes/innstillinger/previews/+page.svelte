@@ -53,7 +53,8 @@
 <style>
 	dl {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		/* Maks 2 kolonner — samme grunn som på statistikk-siden */
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.75rem;
 		margin: 1rem 0;
 	}
