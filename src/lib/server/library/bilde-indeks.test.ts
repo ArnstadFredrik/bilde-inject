@@ -20,6 +20,7 @@ import {
 	indekserProsjekt,
 	lagretFingeravtrykk,
 	oppdaterBildeMeta,
+	planleggProsjektMetaSynk,
 	prosjektFingeravtrykk,
 	leggIXmpKo,
 	tvingFullIndeksering
@@ -248,5 +249,39 @@ describe('bilde-indeks', () => {
 		expect(xmp).toContain('xmp:Rating="5"');
 		expect(xmp).toContain('xmpDM:pick="0"');
 		dbInstans().prepare('DELETE FROM bilde WHERE fil = ?').run('fremmed.RAF');
+	});
+
+	it('prosjekt-synk: rører bare det gitte prosjektets sidecarer', async () => {
+		// Annet prosjekt med avvik mellom db (rating 3) og disk (rating 5) —
+		// en global synk ville rettet det, prosjekt-synken skal ikke røre det.
+		dbInstans()
+			.prepare(
+				`INSERT INTO bilde (prosjekt, subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon)
+				 VALUES ('2026/Annetprosjekt', 'raw', 'annet.RAF', 1, 0, NULL, 3, 0, '[]', 0)`
+			)
+			.run();
+		const annetDir = path.join(rot, '2026/Annetprosjekt/raw');
+		await mkdir(annetDir, { recursive: true });
+		const annetXmp = XMP(5);
+		await writeFile(path.join(annetDir, 'annet.RAF.xmp'), annetXmp, 'utf8');
+		const annetSti = path.join(annetDir, 'annet.RAF');
+
+		// Målprosjektet: db (rating 2) avviker fra diskens xmp (rating 3).
+		dbInstans()
+			.prepare('UPDATE bilde SET rating = 2, flag = 0, tags = ? WHERE prosjekt = ? AND fil = ?')
+			.run('[]', '2026/Testprosjekt', 'DSCF0001.RAF');
+		const sti = path.join(rot, '2026/Testprosjekt/raw/DSCF0001.RAF');
+
+		planleggProsjektMetaSynk(2026, 'Testprosjekt');
+		await utforNå('meta-synk:2026/Testprosjekt');
+
+		// Målprosjektet er synkronisert fra db til begge sidecar-formatene:
+		expect(await readFile(`${sti}.xmp`, 'utf8')).toContain('xmp:Rating="2"');
+		expect((await readRrdata(sti))?.rating).toBe(2);
+		// Annet prosjekt er urørt: xmp-en er byte-identisk, ingen rrdata laget.
+		expect(await readFile(`${annetSti}.xmp`, 'utf8')).toBe(annetXmp);
+		await expect(stat(`${annetSti}.rrdata`)).rejects.toThrow();
+
+		dbInstans().prepare('DELETE FROM bilde WHERE prosjekt = ?').run('2026/Annetprosjekt');
 	});
 });

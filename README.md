@@ -1,56 +1,58 @@
-# sv
+# Bilde Inject
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+Selvhostet webapp for å få bilder fra kamera og inn i et velordnet
+bildebibliotek — og videre inn i redigeringsarbeidsflyten. Appen tar imot
+opplastinger, sorterer dem i biblioteket, skriver XMP-sidecarer, genererer
+webp-previews, og lar deg bla, tagge og rate bildene før de skal redigeres
+eksternt (Lightroom, Capture One, RapidRAW, darktable m.fl.).
 
-## Creating a project
+**Bilde Inject er en injektor, ikke et bibliotek-styringssystem**: den skriver
+kun nye filer og mapper inn i biblioteket ditt — eksisterende filer blir
+aldri overskrevet eller slettet. Sidecarer (`.xmp`/`.rrdata`) som hører til et
+importert bilde oppdateres kirurgisk; selve bildefilene røres aldri.
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Flyt
 
-```sh
-# create a new project
-npx sv create my-app
-```
+1. **Importer** (`/`): dra inn RAW + JPEG, gi prosjektet et navn.
+2. Filene lagres under `<bibliotek>/<år>/<prosjekt>/` — år fra EXIF-dato —
+   med `raw/` for RAW-filer, `bilde/` for øvrige formater, `.preview/` for
+   webp-previews, og `.xmp`-sidecar per bilde.
+3. **Velg ut** (`/prosjekt/...`): bla gjennom previews, rate 0–5 stjerner og
+   tagg bildene. Rating og tags lagres i XMP (`xmp:Rating` + `dc:subject`)
+   slik at redigeringsprogrammet ser dem — og i RapidRAW-sidecarer
+   (`.rrdata`) der slike finnes.
+4. Åpne prosjektet i redigeringsprogrammet og fortsett med utvalget.
 
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@1.11.0 create --template minimal --types ts --no-add-ons --install npm bilde-inject
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
+## Kjør med Docker
 
 ```sh
-npx sv add tailwindcss
+docker compose up -d
 ```
 
-## Developing
+Sett bind-mounten i `compose.yml` til bildebiblioteket ditt på verten
+(default `./bibliotek`), og `ORIGIN` til URL-en appen besøkes på. Imaget
+bygges av CI ved tag `v*` (`ghcr.io/arnstadfredrik/bilde-inject`), eller
+bygg lokalt med `build: .`.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Utvikling
 
 ```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+npm install
+npm run dev          # dev-server; sett LIBRARY_ROOT + EXIFTOOL_PATH
+npm run check        # svelte-check
+npm test             # vitest
+npm run build        # produksjonsbygg (adapter-node → build/)
+node build/index.js  # kjør serveren (PORT, ORIGIN, LIBRARY_ROOT)
 ```
 
-## Building
+Miljøvariabler:
 
-To create a production version of your app:
+| Variabel        | Betydning                                   | Default    |
+| :-------------- | :------------------------------------------ | :--------- |
+| `LIBRARY_ROOT`  | Rot i bildebiblioteket (bind-mountet)       | `/library` |
+| `EXIFTOOL_PATH` | Sti til exiftool hvis den ikke er på PATH   | `exiftool` |
+| `ORIGIN`        | URL-en appen besøkes på                     | —          |
+| `PORT`          | Port serveren lytter på                     | `3000`     |
+| `SETTINGS_DB`   | Sti til SQLite-database for innstillinger   | minne      |
 
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+Se også [IDEA.md](IDEA.md), [GOAL.md](GOAL.md) og [PLAN.md](PLAN.md).

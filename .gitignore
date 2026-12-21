@@ -27,3 +27,6 @@ vite.config.ts.timestamp-*
 # Bildebiblioteket (bind-mount) — aldri i repoet
 bibliotek/*
 !bibliotek/.gitkeep
+
+# Personlige compose-overstyringer (lokale stier/porter) holdes utenfor git
+compose.override.yml

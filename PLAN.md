@@ -1,7 +1,7 @@
 1|# PLAN.md — Bilde Inject
 
-> **Status 19. des 2026:** Fase 0–3 ferdig, fase 4 nesten ferdig.
-Gjenstår: GitHub Actions (ci.yml + ghcr-image ved `v*`) og deploy på hjemmeserver/NAS.
+> **Status 19. des 2026:** Fase 0–4 ferdig — CI (check + test + build) og
+> ghcr-image ved `v*` er på plass og grønne. Gjenstår: deploy på hjemmeserver/NAS.
 2|
 3|## Fase 0 — Fundament (ferdig/igang)
 4|
@@ -66,8 +66,8 @@ Gjenstår: GitHub Actions (ci.yml + ghcr-image ved `v*`) og deploy på hjemmeser
 63|          environment:
 64|            - LIBRARY_ROOT=/library
 65|      ```
-66|- [ ] GitHub Actions: ci.yml (check + build på push), release/image-workflow
-67|      ved tag `v*` → ghcr.
+- [x] GitHub Actions: ci.yml (check + test + build på push), release.yml
+      bygger og pusher ghcr-image ved tag `v*` (verifisert grønn).
 68|
 69|## Beslutninger (avklart med Fredrik, des 2026)
 70|

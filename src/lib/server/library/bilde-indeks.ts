@@ -424,11 +424,15 @@ function likMeta(
  * når filen er uendret»). RapidRAWs egne rrdata-filer og redigeringsdata
  * røres aldri (skrivRrdata nekter), og alt-urørt hoppes over uten skriv.
  */
-async function synkSidecarer(): Promise<void> {
+async function synkSidecarer(filterProsjekt?: string): Promise<void> {
 	const db = dbInstans();
-	const rader = db
-		.prepare('SELECT prosjekt, subfolder, fil, rating, flag, tags FROM bilde')
-		.all() as Array<{
+	const rader = (
+		filterProsjekt
+			? db
+					.prepare('SELECT prosjekt, subfolder, fil, rating, flag, tags FROM bilde WHERE prosjekt = ?')
+					.all(filterProsjekt)
+			: db.prepare('SELECT prosjekt, subfolder, fil, rating, flag, tags FROM bilde').all()
+	) as Array<{
 		prosjekt: string;
 		subfolder: string;
 		fil: string;
@@ -436,7 +440,12 @@ async function synkSidecarer(): Promise<void> {
 		flag: number;
 		tags: string;
 	}>;
-	if (rader.length === 0) return;
+	if (rader.length === 0) {
+		if (filterProsjekt) {
+			jobbLogg('meta-synk', `${filterProsjekt}: ingen indekserte bilder å synkronisere`);
+		}
+		return;
+	}
 	let oppdatert = 0;
 	let hoppetOver = 0;
 	for (const rad of rader) {
@@ -487,7 +496,8 @@ async function synkSidecarer(): Promise<void> {
 			console.error(`meta-synk: feilet for ${rad.prosjekt}/${rad.subfolder}/${rad.fil}`, e);
 		}
 	}
-	jobbLogg('meta-synk', `${oppdatert} sidecarer synkronisert, ${hoppetOver} allerede i sync`);
+	const omfang = filterProsjekt ? `${filterProsjekt}: ` : '';
+	jobbLogg('meta-synk', `${omfang}${oppdatert} sidecarer synkronisert, ${hoppetOver} allerede i sync`);
 }
 
 registrerJobb('meta-synk', synkSidecarer);
@@ -499,6 +509,19 @@ registrerJobb('meta-synk', synkSidecarer);
  */
 export function planleggMetaSynk(forsinkelseMs = 0): void {
 	planlegg('meta-synk', forsinkelseMs);
+}
+
+/**
+ * Planlegger meta-synk for ett prosjekt (synk-knappen i prosjektvisningen):
+ * samme db-vinner-over-disk-modell som oppstartssynken, men bare for
+ * prosjektet — retter sidecarer som avvek (f.eks. redigert i RapidRAW
+ * eller en krasjet xmp-skriv). Registreres per prosjekt-navn så
+ * single-flight gjelder per prosjekt.
+ */
+export function planleggProsjektMetaSynk(ar: number | string, navn: string, forsinkelseMs = 0): void {
+	const key = nokkel(ar, navn);
+	registrerJobb(`meta-synk:${key}`, () => synkSidecarer(key));
+	planlegg(`meta-synk:${key}`, forsinkelseMs);
 }
 
 /**

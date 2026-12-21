@@ -134,7 +134,7 @@ describe('xmp-sidecar', () => {
 		expect(content).toContain('xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"');
 		// Gyldig XML med navnerommet oppløst — exiftool må kunne lese pick
 		const { execFileSync } = await import('node:child_process');
-		const lest = execFileSync('exiftool', ['-s3', '-XMP-xmpDM:Pick', sidecarPath(image)]).toString().trim();
+		const lest = execFileSync(process.env.EXIFTOOL_PATH || 'exiftool', ['-s3', '-XMP-xmpDM:Pick', sidecarPath(image)]).toString().trim();
 		expect(lest).toBe('1');
 	});
 
@@ -150,7 +150,7 @@ describe('xmp-sidecar', () => {
 
 		// Gyldig XML og lesbar for exiftool
 		const { execFileSync } = await import('node:child_process');
-		const lest = execFileSync('exiftool', ['-s3', '-XMP-dc:Description', sidecarPath(image)]).toString().trim();
+		const lest = execFileSync(process.env.EXIFTOOL_PATH || 'exiftool', ['-s3', '-XMP-dc:Description', sidecarPath(image)]).toString().trim();
 		expect(lest).toContain('Julekortbilder 2026');
 
 		// undefined beskrivelse = urørt
