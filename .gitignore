@@ -28,12 +28,10 @@ vite.config.ts.timestamp-*
 bibliotek/*
 !bibliotek/.gitkeep
 
-# Personlig dev-variant av compose (ekte maskinsti) — aldri i repoet
+# Personlige compose-overstyringer og lokale stier holdes utenfor git
 compose.local.yml
+compose.override.yml
 
 # Lokal SQLite-db (appens dev-data) — aldri i repoet
 data/*
 !data/.gitkeep
-
-# Personlige compose-overstyringer (lokale stier/porter) holdes utenfor git
-compose.override.yml
