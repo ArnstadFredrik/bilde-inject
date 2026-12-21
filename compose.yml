@@ -1,29 +1,28 @@
+# Lokal dev-variant: bygger imaget fra kilden og eksponeres på 4000
+# (3001 er reservert for docker-compose.yml / produksjonsvarianten).
+# Egentlige maskinstier og porter settes i compose.local.yml (gitignored).
 services:
   bilde-inject:
-    # CI bygger og pusher imaget til ghcr ved tag v*. For lokal bygging i
-    # stedet: bytt «image»-linjen ut med «build: .».
-    image: ghcr.io/arnstadfredrik/bilde-inject:latest
-    # build: .
+    container_name: bilde-import
+    build: .
     ports:
-      - '3000:3000'
+      - "4000:3000"
     environment:
-      # ORIGIN må matche URL-en appen besøkes på (host/IP/HTTPS) for
-      # korrekte skjemaer.
-      - ORIGIN=http://localhost:3000
+      # ORIGIN må matche URL-en appen besøkes på (HTTPS/host) for korrekt forms.
+      - ORIGIN=http://localhost:4000
       - PORT=3000
-      # adapter-node begrenser request-body per request. Importen sender én
-      # fil per request, så limen må romme den største enkeltfilen
-      # (default 512K er for lite for RAW).
+      # Sett til 1 (eller hvilken som helst verdi) for per-fil-logg i `docker logs`
+      - DEBUG=1
+      # adapter-node begrenser request-body per request. Importen sender én fil
+      # per request, så limen må romme den største enkeltfilen (default 512K).
       - BODY_SIZE_LIMIT=4G
-      # Sett til 1 for per-fil-logg i `docker logs` (valgfritt).
-      # - DEBUG=1
       - LIBRARY_ROOT=/library
       # SQLite-database for innstillinger (overlever restart/recreate).
       - SETTINGS_DB=/app/data/innstillinger.db
     volumes:
-      # Bind-mount av bildebiblioteket. Appen skriver KUN nye filer og mapper
-      # (wx-semantikk); eksisterende filer røres aldri. Sett stien til din
-      # bilde-mappe på verten.
+      # Bind-mount av bildebiblioteket. Appen skriver KUN nye filer/mapper
+      # (wx-semantikk); eksisterende filer røres aldri. Bytt stien til din
+      # bilde-mappe på verten (f.eks. i compose.local.yml).
       - ./bibliotek:/library:rw
       # SQLite-database for innstillinger (overlever restart/recreate).
       - innstillinger:/app/data
