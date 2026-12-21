@@ -15,6 +15,9 @@ body {
 	margin: 0;
 	font-family: var(--ui-font-sans, system-ui, sans-serif);
 	line-height: 1.5;
+	/* Ingenting skal kunne presse siden bredere enn viewporten — brede
+	   elementer (tabeller o.l.) scroller i sine egne beholdere. */
+	overflow-x: clip;
 }
 
 main {

@@ -29,11 +29,18 @@ export function dbInstans(): DatabaseSync {
 			flag INTEGER NOT NULL DEFAULT 0,
 			tags TEXT NOT NULL DEFAULT '[]',
 			rotasjon INTEGER NOT NULL DEFAULT 0,
+			sidecar_mtime_ms INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (prosjekt, subfolder, fil)
 		)`);
 		// Migrering for db-er opprettet før rotasjon-kolonnen.
 		try {
 			db.exec('ALTER TABLE bilde ADD COLUMN rotasjon INTEGER NOT NULL DEFAULT 0');
+		} catch {
+			// Kolonnen finnes fra før.
+		}
+		// … og før sidecar_mtime_ms (sidecar-vaktens inkrementelle peker).
+		try {
+			db.exec('ALTER TABLE bilde ADD COLUMN sidecar_mtime_ms INTEGER NOT NULL DEFAULT 0');
 		} catch {
 			// Kolonnen finnes fra før.
 		}

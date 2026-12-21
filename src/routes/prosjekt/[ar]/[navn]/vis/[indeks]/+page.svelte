@@ -2,7 +2,6 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, RotateCcwIcon, RotateCwIcon, XIcon } from '@lucide/svelte';
-	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
 	import { StarIcon } from '@lucide/svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
 	import { haptikk } from '#lib/client/haptikk';
@@ -23,6 +22,8 @@
 	// Indeks i den filtrerte lista.
 	let indeks = $state(0);
 	let initialisert = $state(false);
+	// Stjerner som én knapp + drop-up (mobil bunnlinje).
+	let stjerneApen = $state(false);
 
 	$effect(() => {
 		if (initialisert) return;
@@ -63,6 +64,7 @@
 		if (neste < 0 || neste >= visible.length) return;
 		indeks = neste;
 		haptikk('light');
+		stjerneApen = false;
 		nullstillZoom();
 		oppdaterUrl();
 	}
@@ -84,6 +86,7 @@
 
 	function tilbake() {
 		// Send med sist viste indeks så grid-et scroller dit ved lukking
+		stjerneApen = false;
 		void goto(`/prosjekt/${ar}/${encodeURIComponent(navn)}?vis=${indeks}`);
 	}
 
@@ -335,6 +338,9 @@
 
 <svelte:head><title>{navn} · bilde {indeks + 1}</title></svelte:head>
 
+<!-- Drop-up lukkes ved trykk utenfor stjerne-knappen -->
+<svelte:window onpointerdown={(e) => { if (!(e.target instanceof Element) || !e.target.closest('.rating-wrapper')) stjerneApen = false; }} onkeydown={(e) => { if (e.key === 'Escape') stjerneApen = false; }} />
+
 {#if current}
 	<div class="visning">
 		<header class="topp">
@@ -343,6 +349,22 @@
 			</button>
 			<span class="posisjon">{indeks + 1} / {visible.length}</span>
 			<span class="filnavn">{current.file}</span>
+			<button
+				type="button"
+				class="ikonknapp"
+				aria-label="Roter mot klokken"
+				onclick={() => void roter(-90)}
+			>
+				<RotateCcwIcon aria-hidden="true" />
+			</button>
+			<button
+				type="button"
+				class="ikonknapp"
+				aria-label="Roter med klokken"
+				onclick={() => void roter(90)}
+			>
+				<RotateCwIcon aria-hidden="true" />
+			</button>
 		</header>
 
 		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
@@ -381,33 +403,39 @@
 				>
 					<ChevronLeftIcon aria-hidden="true" />
 				</button>
-				<button
-					type="button"
-					class="ikonknapp"
-					aria-label="Roter mot klokken"
-					onclick={() => void roter(-90)}
-				>
-					<RotateCcwIcon aria-hidden="true" />
-				</button>
-				<button
-					type="button"
-					class="ikonknapp"
-					aria-label="Roter med klokken"
-					onclick={() => void roter(90)}
-				>
-					<RotateCwIcon aria-hidden="true" />
-				</button>
-				<div class="rating" aria-label="Vurdering">
-					<Rating
-						value={current.rating === -1 ? 0 : current.rating}
-						deselectable
-						onValueChange={(value) => {
-							haptikk('selection');
-							void persist(current, value ?? 0, current.tags);
-						}}
+				<div class="rating-wrapper">
+					<button
+						type="button"
+						class="ikonknapp stjerner"
+						aria-label={current.rating > 0 ? `Vurdering ${current.rating} av 5 stjerner — endre` : 'Vurdering — velg stjerner'}
+						aria-expanded={stjerneApen}
+						aria-haspopup="menu"
+						onclick={() => (stjerneApen = !stjerneApen)}
 					>
-						<RatingItem><StarIcon aria-hidden="true" /></RatingItem>
-					</Rating>
+						<StarIcon aria-hidden="true" />
+						<span class="stjerner-antall">{current.rating === -1 ? 0 : current.rating}</span>
+					</button>
+					{#if stjerneApen}
+						<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+						<div class="drop-up" role="menu" aria-label="Velg antall stjerner">
+							{#each [5, 4, 3, 2, 1, 0] as n (n)}
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={(current.rating === -1 ? 0 : current.rating) === n}
+									class="drop-valg"
+									onclick={() => {
+										haptikk('selection');
+										stjerneApen = false;
+										void persist(current, n, current.tags);
+									}}
+								>
+									<span class="drop-stjerner" aria-hidden="true">{n > 0 ? '★'.repeat(n) : '–'}</span>
+									<span class="drop-tekst">{n === 0 ? 'Nullstill' : `${n} stjerner`}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 				<button
 					type="button"
@@ -490,6 +518,80 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-size: 0.85rem;
+		opacity: 0.85;
+		/* Skyv roter-knappene (flyttet hit fra bunnlinjen) mot høyre */
+		margin-inline-end: auto;
+	}
+
+	.rating-wrapper {
+		position: relative;
+		display: inline-flex;
+	}
+
+	.stjerner {
+		gap: 0.15rem;
+		padding-inline: 0.55rem;
+		width: auto;
+		font-variant-numeric: tabular-nums;
+		font-weight: 700;
+		font-size: 0.95rem;
+	}
+
+	.stjerner :global(svg) {
+		width: 1rem;
+		height: 1rem;
+		fill: currentColor;
+		color: #e2a336;
+	}
+
+	.stjerner[aria-expanded='true'] {
+		background: rgba(255, 255, 255, 0.25);
+	}
+
+	/* Drop-up over stjerne-knappen: hele rekken av valg, åpner oppover */
+	.drop-up {
+		position: absolute;
+		inset-block-end: calc(100% + 0.5rem);
+		inset-inline: 50% auto;
+		transform: translateX(50%);
+		display: flex;
+		flex-direction: column;
+		min-width: 10rem;
+		padding: 0.25rem;
+		border-radius: 0.6rem;
+		background: rgba(20, 20, 20, 0.95);
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+		z-index: 3;
+	}
+
+	.drop-valg {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		padding: 0.5rem 0.6rem;
+		border: none;
+		border-radius: 0.4rem;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		text-align: left;
+		white-space: nowrap;
+	}
+
+	.drop-valg:hover,
+	.drop-valg[aria-checked='true'] {
+		background: rgba(255, 255, 255, 0.15);
+	}
+
+	.drop-stjerner {
+		color: #e2a336;
+		letter-spacing: 0.1rem;
+		min-width: 5.5rem;
+	}
+
+	.drop-tekst {
 		font-size: 0.85rem;
 		opacity: 0.85;
 	}
@@ -609,16 +711,6 @@
 
 	.bunn :global(button[aria-label='Neste bilde']) {
 		margin-inline-start: 0.35rem;
-	}
-
-	.rating {
-		display: inline-flex;
-		padding: 0 0.25rem;
-	}
-
-	.rating :global([data-slot='rating-item']) {
-		width: 1.6rem;
-		height: 1.6rem;
 	}
 
 	.feil {

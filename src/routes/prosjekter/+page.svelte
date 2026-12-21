@@ -5,6 +5,7 @@
 	import { SearchIcon } from '@lucide/svelte';
 	import { XIcon } from '@lucide/svelte';
 	import { prosjektSoek } from '#lib/client/prosjektsoek.svelte';
+	import { prefetchSidecarSjekk } from '#lib/client/sidecar-prefetch';
 	import { Input } from '@ui-sdk/svelte/input';
 	import ArsGruppe from '#lib/components/prosjekt/ars-gruppe.svelte';
 	import type { PageProps } from './$types';
@@ -141,6 +142,8 @@
 						class="prosjektlenke"
 						href={project.href}
 						animate:flip={{ duration: 200 }}
+						onpointerenter={() => prefetchSidecarSjekk(project.href)}
+						onfocus={() => prefetchSidecarSjekk(project.href)}
 					>
 						<span class="navn">{project.name}</span>
 						<span class="antall"

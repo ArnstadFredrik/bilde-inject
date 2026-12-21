@@ -23,6 +23,7 @@ async function varm(): Promise<void> {
 	]);
 	await import('#lib/server/library/tre-cache'); // registrerer 'prosjekt-tre'
 	await import('#lib/server/library/stats-cache'); // registrerer 'statistikk'
+	await import('#lib/server/library/sidecar-vakt'); // registrerer 'sidecar-vakt'
 	const { planleggBibliotekIndeks, tømXmpKoVedOppstart, planleggMetaSynk } = await import(
 		'#lib/server/library/bilde-indeks'
 	); // registrerer 'bilde-indeks' + 'xmp-skriv' + 'meta-synk'
@@ -39,6 +40,11 @@ async function varm(): Promise<void> {
 	// prosjekter og skriver nullstillinger/endringer som bare lå i db.
 	// Forsinket slik at xmp-ko-tømmingen får tømt først.
 	planleggMetaSynk(10_000);
+	// Sidecar-vakten henter RapidRAW-endringer fra disken inn i db-en;
+	// starter etter meta-synken har etablert baseline (første runde
+	// registrerer mtimene, deretter bare inkrementelt).
+	const { startSidecarVakt } = await import('#lib/server/library/sidecar-vakt');
+	startSidecarVakt(30_000);
 }
 
 export function init(): Promise<void> {

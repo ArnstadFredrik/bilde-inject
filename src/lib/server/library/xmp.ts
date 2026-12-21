@@ -58,12 +58,16 @@ export function sidecarTemplate(meta: ImageMeta, now: Date): string {
     xmlns:xmp="http://ns.adobe.com/xap/1.0/"
     xmlns:dc="http://purl.org/dc/elements/1.1/"
     xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
+    xmlns:lr="http://ns.adobe.com/lightroom/1.0/"
    xmp:Rating="${rating}"
    xmp:MetadataDate="${now.toISOString()}"
    xmpDM:pick="${pickForMeta(rating, flag)}">
 ${beskrivelseElement(meta.beskrivelse)}   <dc:subject>
     ${bagXml(meta.tags)}
    </dc:subject>
+   <lr:hierarchicalSubject>
+    ${bagXml(meta.tags)}
+   </lr:hierarchicalSubject>
   </rdf:Description>
  </rdf:RDF>
 </x:xmpmeta>
@@ -213,6 +217,22 @@ export function applyMeta(xmp: string, meta: ImageMeta, source: string): string 
 	} else {
 		throw new Error(`Kan ikke sette tags i sidecar for ${source}: ukjent XMP-struktur`);
 	}
+
+	// lr:hierarchicalSubject (Lightroom/RapidRAW) holdes i sync med
+	// dc:subject — RapidRAW leser/viser hierarkitaggene der, og en gammel
+	// Bag ville ellers vise tags som er fjernet i appen.
+	const hierarki = `<lr:hierarchicalSubject>\n    ${bagXml(meta.tags)}\n   </lr:hierarchicalSubject>`;
+	if (/<lr:hierarchicalSubject>[\s\S]*?<\/lr:hierarchicalSubject>/.test(result)) {
+		result = result.replace(/<lr:hierarchicalSubject>[\s\S]*?<\/lr:hierarchicalSubject>/, hierarki);
+	} else {
+		result = result.replace(/(<dc:subject>[\s\S]*?<\/dc:subject>)/, `$1\n   ${hierarki}`);
+	}
+	if (!/xmlns:lr=/.test(result)) {
+		result = result.replace(
+			/<rdf:Description\b([^>]*?)>/,
+			'<rdf:Description$1\n    xmlns:lr="http://ns.adobe.com/lightroom/1.0/"\n  >'
+		);
+	}
 	return result;
 }
 
@@ -239,11 +259,43 @@ export async function readSidecar(imagePath: string): Promise<ImageMeta | null> 
 	}
 
 	const tags: string[] = [];
+	const sett = new Set<string>();
+	const leggTil = (verdi: string) => {
+		const ren = unescapeXml(verdi.trim());
+		if (!ren) return;
+		const nokkel = ren.toLowerCase();
+		if (sett.has(nokkel)) return;
+		sett.add(nokkel);
+		tags.push(ren);
+	};
+	// dc:subject (flatt) og lr:hierarchicalSubject (hierarki, «|»-skilt) leses
+	// begge — RapidRAW skriver hierarkitaggene kun i den sistnevnte.
 	const subject = content.match(/<dc:subject>([\s\S]*?)<\/dc:subject>/);
 	if (subject) {
 		for (const item of subject[1].matchAll(/<rdf:li>([\s\S]*?)<\/rdf:li>/g)) {
-			tags.push(unescapeXml(item[1].trim()));
+			leggTil(item[1]);
+		}
+	}
+	const hierarki = content.match(/<lr:hierarchicalSubject>([\s\S]*?)<\/lr:hierarchicalSubject>/);
+	if (hierarki) {
+		for (const item of hierarki[1].matchAll(/<rdf:li>([\s\S]*?)<\/rdf:li>/g)) {
+			leggTil(item[1]);
 		}
 	}
 	return { rating, tags, flag };
+}
+
+/**
+ * Sammenligner to meta-tilstander: rating/flagg nøyaktig, tags som
+ * case-insensitivt sett (rekkefølge er uten betydning — ulik rekkefølge
+ * skal ikke gi en onødvendig skriv/mtime-bump).
+ */
+export function sammeMeta(
+	a: { rating: number; flag?: boolean; tags: string[] },
+	b: { rating: number; flag: boolean; tags: string[] }
+): boolean {
+	if (a.rating !== b.rating || a.flag !== b.flag) return false;
+	if (a.tags.length !== b.tags.length) return false;
+	const bNokler = new Set(b.tags.map((t) => t.toLowerCase()));
+	return a.tags.every((tag) => bNokler.has(tag.toLowerCase()));
 }

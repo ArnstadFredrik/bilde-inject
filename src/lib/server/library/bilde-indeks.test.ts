@@ -155,18 +155,54 @@ describe('bilde-indeks', () => {
 		expect(ok).toBe(sti + '.rrdata');
 		lest = await readRrdata(sti);
 		expect(lest).toEqual({ rating: 1, flag: false, tags: [] });
-		// RapidRAWs egen fil (uten stempel, med adjustments) røres aldri
+		// app-stemplet fil MED RapidRAW-adjustments oppdateres også —
+		// adjustments bevares ordrett (RapidRAW bevarer våre felt omvendt)
+		await writeFile(
+			sti + '.rrdata',
+			JSON.stringify({
+				version: 1,
+				rating: 5,
+				flag: null,
+				tags: [],
+				adjustments: { exposure: 0.5, contrast: 10 },
+				exif: {},
+				kilde: 'bilde-inject'
+			})
+		);
+		const okMed = await skrivRrdata(sti, { rating: 3, flag: true, tags: ['jul'] });
+		expect(okMed).toBe(sti + '.rrdata');
+		const med = JSON.parse(await readFile(sti + '.rrdata', 'utf8'));
+		expect(med.rating).toBe(3);
+		expect(med.flag).toBe('pick');
+		// RapidRAWs tag-konvensjon: flat «user:»-prefiks + hierarkipaths
+		expect(med.tags).toEqual(['user:jul']);
+		expect(med.keywords).toEqual([['jul']]);
+		expect(med.adjustments).toEqual({ exposure: 0.5, contrast: 10 });
+		expect(med.kilde).toBe('bilde-inject');
+		// RapidRAWs egen fil (uten stempel): KUN rating/flagg oppdateres —
+		// tags og adjustments er RapidRAWs data og bevares ordrett
 		const fremmedSti = path.join(rot, '2026/Testprosjekt/raw/fremmed.RAF');
 		await writeFile(fremmedSti, 'rawdata');
 		await writeFile(
 			fremmedSti + '.rrdata',
-			JSON.stringify({ version: 1, rating: 5, flag: 'pick', tags: [], adjustments: { eksponering: -0.3 } })
+			JSON.stringify({
+				version: 1,
+				rating: 5,
+				flag: 'pick',
+				tags: ['user:rapidraw'],
+				keywords: [['rapidraw']],
+				adjustments: { eksponering: -0.3 }
+			})
 		);
 		const ok2 = await skrivRrdata(fremmedSti, { rating: 1, flag: false, tags: [] });
-		expect(ok2).toBeNull();
+		expect(ok2).toBe(fremmedSti + '.rrdata');
 		const fremmed = JSON.parse(await readFile(fremmedSti + '.rrdata', 'utf8'));
-		expect(fremmed.rating).toBe(5);
+		expect(fremmed.rating).toBe(1);
+		expect(fremmed.flag).toBeNull();
+		expect(fremmed.tags).toEqual(['user:rapidraw']);
+		expect(fremmed.keywords).toEqual([['rapidraw']]);
 		expect(fremmed.adjustments).toEqual({ eksponering: -0.3 });
+		expect(fremmed.kilde).toBeUndefined();
 	});
 
 	it('initDb oppretter alle tabeller', () => {
@@ -230,9 +266,9 @@ describe('bilde-indeks', () => {
 		).rejects.toThrow();
 	});
 
-	it('meta-synk: fremmed rrdata røres ikke, men xmp skapes fra db', async () => {
-		// fremmed.RAF har RapidRAWs egen rrdata (rating 5, adjustments) og
-		// er ikke indeksert fra før — sett den inn i db i sync med rrdata-en.
+	it('meta-synk: fremmed rrdata får kirurgisk rating/flagg, tags adopteres', async () => {
+		// fremmed.RAF har RapidRAWs egen rrdata (rating 5, pick, tags,
+		// adjustments) og er ikke indeksert fra før — db har samme rating.
 		dbInstans()
 			.prepare(
 				`INSERT INTO bilde (prosjekt, subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon)
@@ -240,15 +276,87 @@ describe('bilde-indeks', () => {
 			)
 			.run();
 		const sti = path.join(rot, '2026/Testprosjekt/raw/fremmed.RAF');
-		const fremmedFoer = await readFile(`${sti}.rrdata`, 'utf8');
 		await utforNå('meta-synk');
-		// RapidRAWs redigeringsdata er urørt:
-		expect(await readFile(`${sti}.rrdata`, 'utf8')).toBe(fremmedFoer);
+		// RapidRAWs tags og adjustments er urørt i rrdata:
+		const rr = JSON.parse(await readFile(`${sti}.rrdata`, 'utf8'));
+		expect(rr.rating).toBe(5);
+		expect(rr.flag).toBeNull();
+		expect(rr.tags).toEqual(['user:rapidraw']);
+		expect(rr.adjustments).toEqual({ eksponering: -0.3 });
+		expect(rr.kilde).toBeUndefined();
 		// ... men xmp-en er skapt fra app-tilstanden (rating 5):
 		const xmp = await readFile(`${sti}.xmp`, 'utf8');
 		expect(xmp).toContain('xmp:Rating="5"');
 		expect(xmp).toContain('xmpDM:pick="0"');
 		dbInstans().prepare('DELETE FROM bilde WHERE fil = ?').run('fremmed.RAF');
+	});
+
+	it('meta-synk: fremmed rrdata-tags adopteres inn i db og ut på bildet', async () => {
+		// DSCF0002 er urørt i db (rating 0), men har en fremmed rrdata med
+		// tags fra RapidRAW — de skal inn i db og ut på xmp-en.
+		dbInstans()
+			.prepare('UPDATE bilde SET rating = 0, flag = 0, tags = ? WHERE fil = ?')
+			.run('[]', 'DSCF0002.RAF');
+		const sti = path.join(rot, '2026/Testprosjekt/raw/DSCF0002.RAF');
+		await writeFile(
+			`${sti}.rrdata`,
+			JSON.stringify({
+				version: 1,
+				rating: 2,
+				flag: 'pick',
+				tags: ['user:ferie', 'color:red'],
+				keywords: [['ferie']],
+				adjustments: { contrast: 5 }
+			})
+		);
+		await utforNå('meta-synk');
+		// Adoptert: db har nå «ferie» (color:-prefiks er en merkelapp, ikke tag):
+		const rad = dbInstans()
+			.prepare('SELECT tags FROM bilde WHERE fil = ?')
+			.get('DSCF0002.RAF') as { tags: string };
+		expect(JSON.parse(rad.tags)).toEqual(['ferie']);
+		// xmp-en er skapt med den adopterte taggen:
+		const xmp = await readFile(`${sti}.xmp`, 'utf8');
+		expect(xmp).toContain('<rdf:li>ferie</rdf:li>');
+		expect(xmp).toContain('lr:hierarchicalSubject');
+		// rrdata-en beholder RapidRAWs egne tags/adjustments urørt;
+		// kun rating/flagg er skrevet kirurgisk fra db:
+		const rr = JSON.parse(await readFile(`${sti}.rrdata`, 'utf8'));
+		expect(rr.rating).toBe(0);
+		expect(rr.flag).toBeNull();
+		expect(rr.tags).toEqual(['user:ferie', 'color:red']);
+		expect(rr.keywords).toEqual([['ferie']]);
+		expect(rr.adjustments).toEqual({ contrast: 5 });
+		// Leses inn igjen: prefikser strippes, merkelapp hoppes over.
+		expect(await readRrdata(sti)).toEqual({ rating: 0, flag: false, tags: ['ferie'] });
+	});
+
+	it('meta-synk: app-stemplede rrdata-tags adopteres ikke (beskytter sletting)', async () => {
+		// DSCF0001 har app-stempled rrdata; tags der er appens egen siste
+		// skriv — hvis db har fjernet dem skal de ikke gjenopplives.
+		dbInstans()
+			.prepare('UPDATE bilde SET rating = 0, flag = 0, tags = ? WHERE fil = ?')
+			.run('[]', 'DSCF0001.RAF');
+		const sti = path.join(rot, '2026/Testprosjekt/raw/DSCF0001.RAF');
+		await writeFile(
+			`${sti}.rrdata`,
+			JSON.stringify({
+				version: 1,
+				rating: 0,
+				flag: null,
+				tags: ['user:gammel'],
+				keywords: [['gammel']],
+				adjustments: {},
+				kilde: 'bilde-inject'
+			})
+		);
+		await utforNå('meta-synk');
+		const rad = dbInstans()
+			.prepare('SELECT tags FROM bilde WHERE fil = ?')
+			.get('DSCF0001.RAF') as { tags: string };
+		expect(JSON.parse(rad.tags)).toEqual([]);
+		const rr = JSON.parse(await readFile(`${sti}.rrdata`, 'utf8'));
+		expect(rr.tags).toEqual([]);
 	});
 
 	it('prosjekt-synk: rører bare det gitte prosjektets sidecarer', async () => {

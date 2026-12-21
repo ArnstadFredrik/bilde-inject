@@ -6,6 +6,7 @@ import {
 	prosjektFingeravtrykk,
 	planleggProsjektIndeks
 } from '#lib/server/library/bilde-indeks';
+import { planleggSidecarSjekkProsjekt } from '#lib/server/library/sidecar-vakt';
 import { error, json, type RequestHandler } from '@sveltejs/kit';
 
 /**
@@ -21,6 +22,11 @@ export const GET: RequestHandler = async ({ params }) => {
 	const ar = Number(params.ar);
 	const navn = String(params.navn);
 	if (!Number.isInteger(ar)) error(400, 'Ugyldig år');
+
+	// Prosjektet åpnes: planlegg en asynkron sidecar-sjekk i bakgrunnen —
+	// RapidRAW-endringer (rating/flagg/tags på sidecarene) trekkes inn i
+	// db-en uten at dette svaret venter på dem.
+	planleggSidecarSjekkProsjekt(ar, navn);
 
 	const encoder = new TextEncoder();
 	const bilder = hentIndekserteBilder(ar, navn);

@@ -5,10 +5,11 @@ import { classify, sanitizeProjectName } from './paths';
 import { PREVIEW_DIR } from './preview';
 import { erSidecarFil } from './scan';
 import type { LibraryImage } from './scan';
-import { readRrdata, skrivRrdata } from './rrdata';
+import { lesRrdata, readRrdata, skrivRrdata } from './rrdata';
 import { dbInstans, erEkskludert, hentEkskluderMatchere, initDb } from './settings';
 import { jobbLogg, registrerJobb, planlegg } from './jobbko';
-import { readSidecar, writeSidecar } from './xmp';
+import { lagreSidecarMtime } from './sidecar-vakt';
+import { readSidecar, sammeMeta, writeSidecar } from './xmp';
 import { listProjects, listYears } from './scan';
 
 /**
@@ -362,6 +363,8 @@ async function tømXmpKo(): Promise<void> {
 			// RapidRAW leser sine egne .rrdata-sidecars, ikke XMP — skriv begge
 			// så rating/flagg synker i begge verktøyene.
 			await skrivRrdata(bildeSti, meta);
+			// Registrer våre egne skriv hos sidecar-vakten:
+			await lagreSidecarMtime(rad.prosjekt, rad.subfolder, rad.fil, bildeSti);
 			db.prepare('DELETE FROM xmp_ko WHERE prosjekt = ? AND subfolder = ? AND fil = ?').run(
 				rad.prosjekt,
 				rad.subfolder,
@@ -403,26 +406,18 @@ export function tømXmpKoVedOppstart(): void {
 
 // --------------------------------------- oppstartssynk: app-tilstand → sidecarer
 
-function likMeta(
-	a: { rating: number; flag?: boolean; tags: string[] },
-	b: { rating: number; flag: boolean; tags: string[] }
-): boolean {
-	return (
-		a.rating === b.rating &&
-		a.flag === b.flag &&
-		a.tags.length === b.tags.length &&
-		a.tags.every((tag, i) => tag === b.tags[i])
-	);
-}
-
 /**
  * Synkroniserer sidecarer med app-tilstanden (db) for alle indekserte
  * bilder: gamle prosjekter (indeksert før .rrdata-støtten) får rrdata
  * backfillert, og nullstillinger/endringer som bare lå i db får skrevet
  * både xmp og rrdata. Db vinner over disken — appen er kilden for
  * rating/flagg/tags, samme modell som indekseringen («db-raden bevares
- * når filen er uendret»). RapidRAWs egne rrdata-filer og redigeringsdata
- * røres aldri (skrivRrdata nekter), og alt-urørt hoppes over uten skriv.
+ * når filen er uendret»). Tag-unntaket: tags på disken som db-en ikke
+ * kjenner (fra RapidRAW/annet verktøy, via xmp eller fremmed rrdata)
+ * adopteres inn i db-en først, så synken aldri sletter dem. App-stemplede
+ * rrdata-filer oppdateres også når RapidRAW har lagt redigeringsdata i
+ * dem (adjustments bevares ordrett); RapidRAWs egne filer (uten stempel)
+ * får kun rating/flagg kirurgisk — tags/adjustments røres ikke der.
  */
 async function synkSidecarer(filterProsjekt?: string): Promise<void> {
 	const db = dbInstans();
@@ -462,20 +457,38 @@ async function synkSidecarer(filterProsjekt?: string): Promise<void> {
 				tags: JSON.parse(rad.tags) as string[]
 			};
 			const xmp = await readSidecar(bildeSti);
-			const rrdataFinnes = await stat(`${bildeSti}.rrdata`)
-				.then((s) => s.isFile())
-				.catch(() => false);
-			if (xmp && likMeta(xmp, meta)) {
+			const rr = await lesRrdata(bildeSti);
+			const rrdataFinnes = rr.meta !== null;
+
+			// Tag-adoptering: tags på disken som db-en ikke kjenner (lagt til i
+			// RapidRAW eller et annet verktøy) hentes inn i db-en FØR
+			// sammenligningen — da kan ingenting på disken bli slettet av
+			// synken. Fra app-stemplede rrdata-filer adopteres ingenting: der
+			// er taggene appens egen siste skriv, og å lese dem inn ville
+			// gjenopplivet tags som er slettet i appen.
+			const kilder = [xmp?.tags ?? [], ...(rr.stemplet ? [] : [rr.meta?.tags ?? []])];
+			const dbNokler = new Set(meta.tags.map((t) => t.toLowerCase()));
+			const nyeTags = kilder
+				.flat()
+				.filter((tag) => tag && !dbNokler.has(tag.toLowerCase()));
+			if (nyeTags.length > 0) {
+				meta.tags = [...meta.tags, ...nyeTags];
+				dbInstans()
+					.prepare('UPDATE bilde SET tags = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?')
+					.run(JSON.stringify(meta.tags), rad.prosjekt, rad.subfolder, rad.fil);
+			}
+
+			if (xmp && sammeMeta(xmp, meta)) {
 				// xmp-en stemmer — da skal bare rrdata kunne avvike.
-				const rr = rrdataFinnes ? await readRrdata(bildeSti) : null;
-				if (rr && likMeta(rr, meta)) {
+				if (rr.meta && sammeMeta(rr.meta, meta)) {
 					hoppetOver += 1;
 					continue;
 				}
-				// skrivRrdata lager/oppdaterer app-egne filer og nekter for
-				// fremmede — xmp-en røres ikke (ingen onødvendig mtime-bump).
-				await skrivRrdata(bildeSti, meta);
-				oppdatert += 1;
+				// skrivRrdata lager/oppdaterer app-stemplede filer (også med
+				// RapidRAW-adjustments) og nekter for fremmede — xmp-en røres
+				// ikke (ingen onødvendig mtime-bump).
+				if (await skrivRrdata(bildeSti, meta)) oppdatert += 1;
+				else hoppetOver += 1;
 				continue;
 			}
 			// Standard meta og ingen sidecarer på disk = urørt bilde, lag ingenting.
@@ -491,6 +504,8 @@ async function synkSidecarer(filterProsjekt?: string): Promise<void> {
 			}
 			await writeSidecar(bildeSti, meta);
 			await skrivRrdata(bildeSti, meta);
+			// Registrer våre egne skriv hos sidecar-vakten:
+			await lagreSidecarMtime(rad.prosjekt, rad.subfolder, rad.fil, bildeSti);
 			oppdatert += 1;
 		} catch (e) {
 			console.error(`meta-synk: feilet for ${rad.prosjekt}/${rad.subfolder}/${rad.fil}`, e);

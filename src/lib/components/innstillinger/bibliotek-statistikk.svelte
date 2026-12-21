@@ -1,4 +1,14 @@
 <script lang="ts">
+	import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/svelte';
+	import {
+		Pagination,
+		PaginationEllipsis,
+		PaginationItem,
+		PaginationLink,
+		PaginationList,
+		PaginationNext,
+		PaginationPrevious
+	} from '@ui-sdk/svelte/pagination';
 	import { LoaderCircleIcon } from '@lucide/svelte';
 	import StatKort from '#lib/components/stat/stat-kort.svelte';
 	import type { LibraryStats } from '#lib/server/library/stats';
@@ -94,19 +104,20 @@
 	});
 
 	// Paginering: tabellen kan bli kjempelang med mange år/prosjekter.
-	const SIDE_STORRELSE = 25;
-	let side = $state(0);
+	const SIDE_STORRELSE = 10;
+	let side = $state(1);
 
 	const rader = $derived(
 		filtrerteAar.flatMap((y) => y.projects.map((p) => ({ aar: y.year, prosjekt: p })))
 	);
-	const antallSider = $derived(Math.max(1, Math.ceil(rader.length / SIDE_STORRELSE)));
-	const synligeRader = $derived(rader.slice(side * SIDE_STORRELSE, (side + 1) * SIDE_STORRELSE));
+	const synligeRader = $derived(
+		rader.slice((side - 1) * SIDE_STORRELSE, side * SIDE_STORRELSE)
+	);
 
 	// Nytt søk = tilbake til første side.
 	$effect(() => {
 		void filter;
-		side = 0;
+		side = 1;
 	});
 </script>
 
@@ -147,55 +158,73 @@
 			aria-label="Filtrer prosjekter"
 			bind:value={filter}
 		/>
-		<table class={"statistikk" + (beregner ? " oppdateres" : "")}>
-			<thead>
-				<tr>
-					<th>År</th>
-					<th>Prosjekt</th>
-					<th class="tall">RAW</th>
-					<th class="tall">JPEG/PNG m.fl.</th>
-					<th class="tall">Størrelse</th>
-					<th class="tall">Previews</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each synligeRader as rad (rad.aar + '/' + rad.prosjekt.name)}
+		<div class="tabell-scroll">
+			<table class={"statistikk" + (beregner ? " oppdateres" : "")}>
+				<thead>
 					<tr>
-						<td>{rad.aar}</td>
-						<td>{rad.prosjekt.name}</td>
-						<td class="tall">{rad.prosjekt.rawCount}</td>
-						<td class="tall">{rad.prosjekt.bildeCount}</td>
-						<td class="tall">{formatBytes(rad.prosjekt.bytes)}</td>
-						<td class="tall">{rad.prosjekt.previewCount}/{rad.prosjekt.rawCount + rad.prosjekt.bildeCount}</td>
+						<th>År</th>
+						<th>Prosjekt</th>
+						<th class="tall">RAW</th>
+						<th class="tall">JPEG/PNG m.fl.</th>
+						<th class="tall">Størrelse</th>
+						<th class="tall">Previews</th>
 					</tr>
-				{/each}
-			</tbody>
-		</table>
+				</thead>
+				<tbody>
+					{#each synligeRader as rad (rad.aar + '/' + rad.prosjekt.name)}
+						<tr>
+							<td>{rad.aar}</td>
+							<td>{rad.prosjekt.name}</td>
+							<td class="tall">{rad.prosjekt.rawCount}</td>
+							<td class="tall">{rad.prosjekt.bildeCount}</td>
+							<td class="tall">{formatBytes(rad.prosjekt.bytes)}</td>
+							<td class="tall">{rad.prosjekt.previewCount}/{rad.prosjekt.rawCount + rad.prosjekt.bildeCount}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 
-		{#if antallSider > 1}
-			<nav class="paginering" aria-label="Prosjektsider">
-				<button
-					type="button"
-					class="sideknapp"
-					disabled={side === 0}
-					onclick={() => (side = Math.max(0, side - 1))}
+		<nav aria-label="Prosjektsider" class="paginering">
+			{#if rader.length > SIDE_STORRELSE}
+				<Pagination
+					bind:page={side}
+					aria-label="Prosjektsider"
+					total={rader.length}
+					pageSize={SIDE_STORRELSE}
 				>
-					Forrige
-				</button>
-				<span class="sideinfo">
-					Side {side + 1} av {antallSider} · {rader.length}
-					{rader.length === 1 ? 'prosjekt' : 'prosjekter'}
-				</span>
-				<button
-					type="button"
-					class="sideknapp"
-					disabled={side >= antallSider - 1}
-					onclick={() => (side = Math.min(antallSider - 1, side + 1))}
-				>
-					Neste
-				</button>
-			</nav>
-		{/if}
+					<PaginationList>
+						{#snippet children({ items })}
+							<PaginationItem>
+								<PaginationPrevious data-variant="ghost">
+									<ChevronLeftIcon aria-hidden="true" />
+									<span class="visually-hidden">Forrige</span>
+								</PaginationPrevious>
+							</PaginationItem>
+							{#each items as item (item)}
+								<PaginationItem>
+									{#if typeof item === 'number'}
+										<PaginationLink data-variant="ghost" page={item} />
+									{:else}
+										<PaginationEllipsis />
+									{/if}
+								</PaginationItem>
+							{/each}
+							<PaginationItem>
+								<PaginationNext data-variant="ghost">
+									<span class="visually-hidden">Neste</span>
+									<ChevronRightIcon aria-hidden="true" />
+								</PaginationNext>
+							</PaginationItem>
+						{/snippet}
+					</PaginationList>
+				</Pagination>
+			{/if}
+			<span class="sideinfo">
+				{rader.length}
+				{rader.length === 1 ? 'prosjekt' : 'prosjekter'} · {SIDE_STORRELSE} per side
+			</span>
+		</nav>
 
 		<!-- Widget 3: rating-fordelingen -->
 		{#if stats.ratings.length > 0}
@@ -277,6 +306,17 @@
 		font-size: 0.95rem;
 	}
 
+	/* Mobil: tabellen scroller i sin egen beholder — aldri på selve siden */
+	.tabell-scroll {
+		overflow-x: auto;
+		max-width: 100%;
+		-webkit-overflow-scrolling: touch;
+	}
+
+	.tabell-scroll .statistikk {
+		min-width: 30rem;
+	}
+
 	.statistikk th,
 	.statistikk td {
 		text-align: start;
@@ -313,5 +353,43 @@
 	.ratings .antall {
 		font-size: 0.85rem;
 		opacity: 0.7;
+	}
+
+	.paginering {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		margin-block: 0.75rem;
+	}
+
+	.paginering :global([data-slot='pagination-list']) {
+		gap: 0.25rem;
+	}
+
+	.paginering :global([data-slot='pagination-link']),
+	.paginering :global([data-slot='pagination-previous']),
+	.paginering :global([data-slot='pagination-next']),
+	.paginering :global([data-slot='pagination-ellipsis']) {
+		min-width: 2rem;
+		height: 2rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 0.375rem;
+		font-size: 0.9rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.paginering :global(svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+
+	.sideinfo {
+		font-size: 0.85rem;
+		opacity: 0.7;
+		font-variant-numeric: tabular-nums;
 	}
 </style>
