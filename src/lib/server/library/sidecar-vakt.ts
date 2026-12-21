@@ -166,8 +166,9 @@ export function registrerSidecarVakt(): void {
 	});
 }
 
-/** Starter den periodiske vakten (kall etter registrering). */
+/** Starter den periodiske vakten (registrerer den først — idempotent). */
 export function startSidecarVakt(forsinkelseMs = INTERVAL_MS): void {
+	registrerSidecarVakt();
 	planlegg(NAVN, forsinkelseMs);
 }
 
