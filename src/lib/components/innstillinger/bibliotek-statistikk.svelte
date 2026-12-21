@@ -303,7 +303,13 @@
 	}
 
 	.statistikk {
+		/* table-layout: fixed — tabellen kan da ALDRI bli bredere enn
+		   min-width/containere uansett hvor lange prosjektnavnene er
+		   (auto-layout utvider ellers width:100%-tabeller). Wrapperen
+		   scroller når min-width overstiger containeren. */
+		table-layout: fixed;
 		width: 100%;
+		min-width: 30rem;
 		border-collapse: collapse;
 		font-size: 0.95rem;
 	}
@@ -311,13 +317,9 @@
 	/* Mobil: tabellen scroller i sin egen beholder — aldri på selve siden */
 	.tabell-scroll {
 		width: 100%;
-		overflow-x: auto;
 		max-width: 100%;
+		overflow-x: auto;
 		-webkit-overflow-scrolling: touch;
-	}
-
-	.tabell-scroll .statistikk {
-		min-width: 30rem;
 	}
 
 	.statistikk th,
