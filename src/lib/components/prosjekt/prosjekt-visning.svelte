@@ -189,6 +189,53 @@
 		}
 	});
 
+	// Sidecar-status: bakgrunnen (sidecar-sjekk ved åpning + sidecar-vakten)
+	// kan trekke inn RapidRAW-endringer mens brukeren ser på bildene. Liten
+	// toast mens jobben går, og galleriet hentes på nytt når endringer
+	// er landet. Prosjektet lastes uansett umiddelbart fra db.
+	let sidecarToast = $state<'' | 'sjekker' | 'oppdatert'>('');
+	let sistSidecarFullfort = $state<number | null>(null);
+
+	$effect(() => {
+		let avbrutt = false;
+		void (async () => {
+			while (!avbrutt) {
+				try {
+					const st = await fetch(
+						`/prosjekt/${ar}/${encodeURIComponent(navn)}/sidecar-sjekk`
+					).then((r) => r.json()) as {
+						sjekk: { kjorer: boolean; fullfortTid: number | null; endringer: number };
+						vakt: { kjorer: boolean; fullfortTid: number | null; endringer: number };
+					};
+					const kjorer = st.sjekk.kjorer || st.vakt.kjorer;
+					const fullfort = Math.max(st.sjekk.fullfortTid ?? 0, st.vakt.fullfortTid ?? 0);
+					const endringer = st.sjekk.endringer + st.vakt.endringer;
+					if (kjorer) {
+						sidecarToast = 'sjekker';
+					} else if (sidecarToast === 'sjekker') {
+						sidecarToast = '';
+					}
+					if (sistSidecarFullfort !== null && fullfort > sistSidecarFullfort && endringer > 0) {
+						// Nye endringer hentet inn — oppdater galleriet i place.
+						await hentBilder();
+						sidecarToast = 'oppdatert';
+						setTimeout(() => {
+							if (sidecarToast === 'oppdatert') sidecarToast = '';
+						}, 3000);
+					}
+					const siste = Math.max(fullfort, sistSidecarFullfort ?? 0);
+					sistSidecarFullfort = siste || null;
+				} catch {
+					// Tapte polls er ufarlige — neste runde prøver igjen.
+				}
+				await sover(3000);
+			}
+		})();
+		return () => {
+			avbrutt = true;
+		};
+	});
+
 	// Tilbake fra mobil-vis-ruten: ?vis=<indeks> — scroll til bildet og rydd param.
 	let lestVisParam = false;
 	$effect(() => {
@@ -448,6 +495,15 @@
 		{/if}
 	</p>
 </section>
+
+{#if sidecarToast}
+	<p class="sidecar-toast" role="status">
+		<LoaderCircleIcon class="spin" aria-hidden="true" />
+		{sidecarToast === 'sjekker'
+			? 'Sjekker etter endringer fra RapidRAW …'
+			: 'Endringer fra RapidRAW hentet inn'}
+	</p>
+{/if}
 
 {#if saveError}
 	<p class="feil" role="alert">Kunne ikke lagre: {saveError}</p>
@@ -937,6 +993,57 @@
 
 	.feil {
 		color: #c62828;
+	}
+
+	/* Liten, fast toast — bakgrunnssjekk av sidecarer skal aldri ta plass
+	   fra innholdet eller blokkere trykk */
+	.sidecar-toast {
+		position: fixed;
+		inset-block-start: 4rem;
+		inset-inline-end: 1rem;
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+		padding: 0.3rem 0.75rem;
+		border: 1px solid var(--ui-border);
+		border-radius: 999px;
+		background: var(--ui-background);
+		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+		font-size: 0.8rem;
+		z-index: 20;
+		pointer-events: none;
+		margin: 0;
+		animation: toast-inn 0.2s ease-out;
+	}
+
+	.sidecar-toast :global(svg.spin) {
+		width: 0.85rem;
+		height: 0.85rem;
+		animation: toast-roter 1.2s linear infinite;
+	}
+
+	@keyframes toast-inn {
+		from {
+			opacity: 0;
+			transform: translateY(-0.3rem);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@keyframes toast-roter {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
+		.sidecar-toast {
+			inset-inline: 1rem;
+			justify-content: center;
+		}
 	}
 
 	.tomt {

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { stat } from 'node:fs/promises';
 import { libraryRoot } from './config';
-import { jobbLogg, planlegg, registrerJobb } from './jobbko';
+import { jobbLogg, planlegg, registrerJobb, jobbenKjorer } from './jobbko';
 import { sanitizeProjectName } from './paths';
 import { lesRrdata } from './rrdata';
 import { dbInstans } from './settings';
@@ -30,6 +30,18 @@ import { readSidecar, sammeMeta, type ImageMeta } from './xmp';
 
 const NAVN = 'sidecar-vakt';
 const INTERVAL_MS = 60_000;
+
+interface VaktResultat {
+	fullfortTid: number;
+	endringer: number;
+}
+
+/** Siste kjøring per jobbnavn — prosjektsiden poller dette for toast/refresh. */
+const resultater = new Map<string, VaktResultat>();
+
+function registrerResultat(navn: string, endringer: number): void {
+	resultater.set(navn, { fullfortTid: Date.now(), endringer });
+}
 
 function prosjektSti(prosjekt: string): string {
 	const [aar, ...navnDeler] = prosjekt.split('/');
@@ -156,6 +168,7 @@ export function registrerSidecarVakt(): void {
 	startet = true;
 	registrerJobb(NAVN, async () => {
 		const trukket = await skann();
+		registrerResultat(NAVN, trukket);
 		if (trukket > 0) {
 			jobbLogg(NAVN, `${trukket} sidecar-endringer hentet inn fra disken`);
 		}
@@ -180,10 +193,35 @@ export function planleggSidecarSjekkProsjekt(ar: number | string, navn: string, 
 	const key = `${ar}/${navn}`;
 	const navn2 = `sidecar-vakt:${key}`;
 	registrerJobb(navn2, async () => {
-		const trukket = await skann(`${ar}/${navn}`);
+		const trukket = await skann(key);
+		registrerResultat(navn2, trukket);
 		if (trukket > 0) {
 			jobbLogg(navn2, `${trukket} sidecar-endringer hentet inn fra disken`);
 		}
 	});
 	planlegg(navn2, forsinkelseMs);
+}
+
+export interface SidecarSjekkStatus {
+	kjorer: boolean;
+	fullfortTid: number | null;
+	endringer: number;
+}
+
+/**
+ * Status for bakgrunnssjekkene som gjelder ett prosjekt: per-prosjekt-
+ * sjekken (planlagt ved åpning/prefetch) og den globale vakten. Prosjekt-
+ * siden poller denne og oppdaterer galleriet når endringer er trukket inn.
+ */
+export function sidecarStatus(ar: number | string, navn: string): {
+	sjekk: SidecarSjekkStatus;
+	vakt: SidecarSjekkStatus;
+} {
+	const sjekkNavn = `sidecar-vakt:${ar}/${navn}`;
+	const les = (navn: string): SidecarSjekkStatus => ({
+		kjorer: jobbenKjorer(navn),
+		fullfortTid: resultater.get(navn)?.fullfortTid ?? null,
+		endringer: resultater.get(navn)?.endringer ?? 0
+	});
+	return { sjekk: les(sjekkNavn), vakt: les(NAVN) };
 }
