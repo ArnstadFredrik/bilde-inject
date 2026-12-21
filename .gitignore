@@ -35,3 +35,6 @@ compose.override.yml
 # Lokal SQLite-db (appens dev-data) — aldri i repoet
 data/*
 !data/.gitkeep
+
+# Frittstående exiftool-kopi for maskiner uten exiftool på PATH
+tools/

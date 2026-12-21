@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 
-// Lokal utviklermaskin uten exiftool på PATH (f.eks. Hermes-containeren) bruker
-// en frittstående kopi; ellers er 'exiftool' fra PATH (Docker, macOS brew) greit.
-const standalone = '/opt/data/tools/exiftool/exiftool';
+// Utviklermaskin uten exiftool på PATH kan legge en frittstående kopi i
+// tools/exiftool/ (gitignored) — ellers er 'exiftool' fra PATH (Docker,
+// Homebrew o.l.) greit.
+const standalone = path.resolve('tools/exiftool/exiftool');
 if (!process.env.EXIFTOOL_PATH && existsSync(standalone)) {
 	process.env.EXIFTOOL_PATH = standalone;
 }
