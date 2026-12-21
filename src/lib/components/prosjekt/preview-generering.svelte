@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
+	import { detaljProsess, fullforProsess, startProsess, stansProsess } from '#lib/client/prosesser.svelte';
 
 	let {
 		ar,
@@ -12,6 +13,9 @@
 		navn: string;
 		manglende: number;
 	} = $props();
+
+	// svelte-ignore state_referenced_locally
+	const PROSESS_ID = `previews:${ar}/${navn}`;
 
 	let kjoerer = $state(false);
 	let ferdige = $state(0);
@@ -26,6 +30,7 @@
 		ferdige = 0;
 		total = manglende;
 		sammendrag = '';
+		startProsess(PROSESS_ID, 'Genererer previews …');
 		try {
 			const response = await fetch(`/prosjekt/${ar}/${encodeURIComponent(navn)}/previews`, {
 				method: 'POST'
@@ -47,19 +52,32 @@
 					buffer = buffer.slice(linjeslutt + 1);
 					if (!linje) continue;
 					const event = JSON.parse(linje);
-					if (event.type === 'start') total = event.total;
-					else if (event.type === 'fil') ferdige += 1;
+					if (event.type === 'start') {
+						total = event.total;
+						detaljProsess(PROSESS_ID, `0/${total} bilder`);
+					}
+					else if (event.type === 'fil') {
+						ferdige += 1;
+						detaljProsess(PROSESS_ID, `${ferdige}/${total} bilder`);
+					}
 					else if (event.type === 'fullfort') {
-						sammendrag = `${event.previewsLaget} previews laget, ${event.previewsFantes} fantes fra før, ${event.sidecarerNy} nye XMP-filer, ${event.sidecarerGjenbrukt} gjenbrukt.`;
+						fullforProsess(
+							PROSESS_ID,
+							'Previews generert',
+							`${event.previewsLaget} laget, ${event.previewsFantes} fantes fra før, ${event.sidecarerNy} nye XMP-filer`,
+							true
+						);
 					} else if (event.type === 'feil') {
-						sammendrag = `Feil: ${event.aarsak}`;
+						fullforProsess(PROSESS_ID, 'Preview-generering feilet', event.aarsak, false);
 					}
 				}
 			}
 		} catch (e) {
 			sammendrag = (e as Error).message;
+			fullforProsess(PROSESS_ID, 'Preview-generering feilet', sammendrag, false);
 		} finally {
 			kjoerer = false;
+			// (Ferdig/feil-pillen i toast-stacken fjerner seg selv etter kort tid.)
 			// Prosjekt-siden må se de nye previewene og sidecarerne.
 			void invalidateAll();
 		}

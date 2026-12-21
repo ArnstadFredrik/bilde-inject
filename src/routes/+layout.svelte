@@ -3,6 +3,7 @@
 	import HovedMeny from '#lib/components/nav/hoved-meny.svelte';
 	import ImportDrawer from '#lib/components/import/import-drawer.svelte';
 	import '@ui-sdk/core/web.css';
+	import ProsessToasts from '#lib/components/status/prosess-toasts.svelte';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
 
@@ -19,6 +20,7 @@
 </header>
 
 <ImportDrawer />
+<ProsessToasts />
 
 <main>
 	{@render children()}
