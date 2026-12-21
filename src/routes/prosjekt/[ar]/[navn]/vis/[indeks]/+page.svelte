@@ -549,12 +549,13 @@
 		background: rgba(255, 255, 255, 0.25);
 	}
 
-	/* Drop-up over stjerne-knappen: hele rekken av valg, åpner oppover */
+	/* Drop-up: sentrert midt på skjermen, over bunnlinjen — knappen sitter
+	   varierende, så fixed mot viewporten er den eneste stabile forankringen */
 	.drop-up {
-		position: absolute;
-		inset-block-end: calc(100% + 0.5rem);
-		inset-inline: 50% auto;
-		transform: translateX(50%);
+		position: fixed;
+		inset-block-end: calc(4.3rem + env(safe-area-inset-bottom));
+		left: 50%;
+		transform: translateX(-50%);
 		display: flex;
 		flex-direction: column;
 		min-width: 10rem;
