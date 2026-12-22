@@ -14,6 +14,8 @@ interface JobbTilstand {
 	kjorer: boolean;
 	trengNy: boolean;
 	timer: ReturnType<typeof setTimeout> | null;
+	/** Pågående kjøring (for utforNå, som skal vente den ut). */
+	kjoererNaa: Promise<void> | null;
 }
 
 /** Fast logg for jobbkøen — alltid synlig i `docker logs`, ikke DEBUG-godkjent. */
@@ -82,7 +84,7 @@ export function registrerJobb(navn: string, jobb: () => Promise<void>): void {
 		eksisterende.jobb = jobb;
 		return;
 	}
-	jobber.set(navn, { jobb, kjorer: false, trengNy: false, timer: null });
+	jobber.set(navn, { jobb, kjorer: false, trengNy: false, timer: null, kjoererNaa: null });
 }
 
 /**
@@ -112,36 +114,62 @@ export function planlegg(navn: string, forsinkelseMs = 0): void {
 
 async function utfor(navn: string): Promise<void> {
 	const tilstand = jobber.get(navn);
-	if (!tilstand || tilstand.kjorer) return;
+	if (!tilstand) return;
+	if (tilstand.kjorer) return; // single-flight; utforNå venter via kjoererNaa
 	tilstand.kjorer = true;
 	tilstand.trengNy = false;
 	const start = performance.now();
 	const startTid = Date.now();
 	jobbLogg(navn, 'starter');
-	try {
-		await tilstand.jobb();
-		const varighet = Math.round(performance.now() - start);
-		sistKjoring.set(navn, { start: startTid, varighet_ms: varighet, status: 'ok' });
-		jobbLogg(navn, `ferdig (${varighet} ms)`);
-	} catch (e) {
-		const varighet = Math.round(performance.now() - start);
-		sistKjoring.set(navn, { start: startTid, varighet_ms: varighet, status: 'feil' });
-		jobbLogg(navn, `feilet (${varighet} ms): ${(e as Error).message}`);
-		console.error(`[jobbko] ${navn}:`, e);
-	} finally {
-		tilstand.kjorer = false;
-		if (tilstand.trengNy) {
-			jobbLogg(navn, 'nytt behov mens jobben kjørte — re-kjører');
-			planlegg(navn, 0);
+	const run = (async () => {
+		try {
+			await tilstand.jobb();
+			const varighet = Math.round(performance.now() - start);
+			sistKjoring.set(navn, { start: startTid, varighet_ms: varighet, status: 'ok' });
+			jobbLogg(navn, `ferdig (${varighet} ms)`);
+		} catch (e) {
+			const varighet = Math.round(performance.now() - start);
+			sistKjoring.set(navn, { start: startTid, varighet_ms: varighet, status: 'feil' });
+			jobbLogg(navn, `feilet (${varighet} ms): ${(e as Error).message}`);
+			console.error(`[jobbko] ${navn}:`, e);
+		} finally {
+			tilstand.kjorer = false;
+			tilstand.kjoererNaa = null;
+			if (tilstand.trengNy) {
+				jobbLogg(navn, 'nytt behov mens jobben kjørte — re-kjører');
+				planlegg(navn, 0);
+			}
 		}
-	}
+	})();
+	tilstand.kjoererNaa = run;
+	await run;
 }
 
-/** Kjører jobben nå — og venter til den (inkl. eventuell re-kjøring) er ferdig. */
+/**
+ * Kjører jobben nå — og venter til den (inkl. eventuelle re-kjøringer) er
+ * ferdig. Venter også ut en pågående kjøring som en igjensatt timer rakk å
+ * starte: uten dette leser kalleren tilstanden før jobben er ferdig.
+ */
 export async function utforNå(navn: string): Promise<void> {
 	const tilstand = jobber.get(navn);
 	if (!tilstand) throw new Error(`Jobben «${navn}» er ikke registrert`);
-	await utfor(navn);
+	for (let runde = 0; runde < 100; runde++) {
+		if (tilstand.kjoererNaa) {
+			// En kjøring er allerede i gang (planlagt timer rakk fyrst) — vent.
+			await tilstand.kjoererNaa;
+		} else if (tilstand.kjorer) {
+			// Skal ikke kunne skje (kjoererNaa settes før første await), men
+			// vær forsiktig: mikropause og prøv igjen.
+			await new Promise((r) => setTimeout(r, 5));
+		} else if (tilstand.timer !== null) {
+			// Planlagt kjøring venter — la den starte og vent den ut.
+			await new Promise((r) => setTimeout(r, 5));
+		} else {
+			await utfor(navn);
+			if (!tilstand.kjorer && tilstand.timer === null && !tilstand.kjoererNaa) return;
+		}
+	}
+	throw new Error(`utforNå: ${navn} kom aldri i ro (100 runder)`);
 }
 
 /** Sann mens den navngitte jobben kjører (eller har en planlagt kjøring). */
