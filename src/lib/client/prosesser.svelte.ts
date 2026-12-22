@@ -14,6 +14,12 @@ export interface Prosess {
 	tittel: string;
 	detalj?: string;
 	status: ProsessStatus;
+	/**
+	 * Er prosessen aktuell for det brukeren gjør akkurat nå? Ikke-aktuelle
+	 * prosesser (serverens husarbeid: indeksering, prosjekt-tre, vaktrunder)
+	 * vises bare i jobb-listen i menyen — aldri som toast.
+	 */
+	aktuell: boolean;
 }
 
 let prosesser = $state<Prosess[]>([]);
@@ -50,8 +56,8 @@ function fjern(id: string): void {
 }
 
 /** Registrerer eller oppdaterer en kjørende prosess (upsert). */
-export function startProsess(id: string, tittel: string, detalj?: string): void {
-	sett({ id, tittel, detalj, status: 'kjoerer' }, 0);
+export function startProsess(id: string, tittel: string, detalj?: string, aktuell = true): void {
+	oppdater({ id, tittel, detalj, status: 'kjoerer', aktuell });
 }
 
 /** Oppdaterer detalj-teksten på en kjørende prosess. */
@@ -60,9 +66,19 @@ export function detaljProsess(id: string, detalj: string): void {
 	if (p) sett({ ...p, detalj }, 0);
 }
 
-/** Markerer en prosess som ferdig — pillen fjernes seg selv etter kort tid. */
-export function fullforProsess(id: string, tittel: string, detalj?: string, ok = true): void {
-	sett({ id, tittel, detalj, status: ok ? 'ferdig' : 'feil' }, ok ? LEVETID_FERDIG_MS : LEVETID_FEIL_MS);
+/** Markerer en prosess som ferdig — pillen fjerner seg selv etter kort tid. */
+export function fullforProsess(
+	id: string,
+	tittel: string,
+	detalj?: string,
+	ok = true,
+	aktuell = true
+): void {
+	oppdater({ id, tittel, detalj, status: ok ? 'ferdig' : 'feil', aktuell });
+}
+
+function oppdater(prosess: Prosess): void {
+	sett(prosess, prosess.status === 'kjoerer' ? 0 : prosess.status === 'feil' ? LEVETID_FEIL_MS : LEVETID_FERDIG_MS);
 }
 
 /** Fjerner en prosess fra toast-stacken umiddelbart. */

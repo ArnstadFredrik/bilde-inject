@@ -1,4 +1,5 @@
 <script lang="ts">
+	import JobberKnapp from '#lib/components/status/jobber-knapp.svelte';
 	import { page } from '$app/state';
 	import { FolderOpenIcon, SettingsIcon, UploadIcon } from '@lucide/svelte';
 	import {
@@ -40,12 +41,22 @@
 			{/each}
 		</NavigationMenuList>
 	</NavigationMenu>
+	<!-- Jobber-samler: høyrejustert innenfor menyens bredde -->
+	<span class="jobber">
+		<JobberKnapp />
+	</span>
 </div>
 
 <style>
 	.meny {
 		max-width: 46rem;
 		margin: 0 auto;
+		display: flex;
+		align-items: center;
+	}
+
+	.jobber {
+		margin-inline-start: auto;
 	}
 
 	.meny :global([data-slot='navigation-menu-list']) {
