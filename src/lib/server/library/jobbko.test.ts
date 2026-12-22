@@ -7,6 +7,14 @@ async function venter(ms: number): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Venter (poller) til betingelsen stemmer — robust mot treg maskinlast. */
+async function ventPaa(betingelse: () => boolean, tidsavbruddMs = 2_000): Promise<void> {
+	const frist = Date.now() + tidsavbruddMs;
+	while (!betingelse() && Date.now() < frist) {
+		await venter(10);
+	}
+}
+
 describe('jobbko', () => {
 	beforeEach(() => {
 		// Registrer en tom jobb som overskrives per test.
@@ -37,8 +45,9 @@ describe('jobbko', () => {
 			if (kall === 1) planlegg(NAVN);
 		});
 		planlegg(NAVN);
-		await venter(80);
+		await ventPaa(() => kall >= 2);
 		expect(kall).toBe(2);
+		await ventPaa(() => !jobbenKjorer(NAVN) && !trengNyKjoring(NAVN));
 		expect(jobbenKjorer(NAVN)).toBe(false);
 		expect(trengNyKjoring(NAVN)).toBe(false);
 	});

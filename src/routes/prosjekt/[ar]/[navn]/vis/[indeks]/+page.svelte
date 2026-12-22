@@ -339,7 +339,14 @@
 <svelte:head><title>{navn} · bilde {indeks + 1}</title></svelte:head>
 
 <!-- Drop-up lukkes ved trykk utenfor stjerne-knappen -->
-<svelte:window onpointerdown={(e) => { if (!(e.target instanceof Element) || !e.target.closest('.rating-wrapper')) stjerneApen = false; }} onkeydown={(e) => { if (e.key === 'Escape') stjerneApen = false; }} />
+<svelte:window
+	onpointerdown={(e) => { if (!(e.target instanceof Element) || !e.target.closest('.rating-wrapper')) stjerneApen = false; }}
+	onkeydown={(e) => {
+		if (e.key === 'Escape') stjerneApen = false;
+		else if (e.key === 'r') void roter(90); // med klokken
+		else if (e.key === 'R') void roter(-90); // mot klokken
+	}}
+/>
 
 {#if current}
 	<div class="visning">

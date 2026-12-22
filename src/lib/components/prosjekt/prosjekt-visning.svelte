@@ -419,6 +419,10 @@
 			avvisOgGaaVidere(current);
 		} else if (event.key === 'v' && current) {
 			beholdOgGaaVidere(current);
+		} else if (event.key === 'r' && current) {
+			void roter(90); // med klokken
+		} else if (event.key === 'R' && current) {
+			void roter(-90); // mot klokken
 		} else return;
 		event.preventDefault();
 	}
@@ -616,6 +620,7 @@
 							<BeholdKnapp valgt={current.flag} onToggle={() => beholdOgGaaVidere(current)} />
 						</div>
 						<span class="hint snarvei-hint">x avviser, v flagger — begge går videre til neste bilde. Flagget rører ikke stjernene.</span>
+					<span class="hint snarvei-hint">r roterer med klokken, R mot klokken.</span>
 						<span class="hint snarvei-hint">Flagget rører ikke stjernene.</span>
 					</div>
 

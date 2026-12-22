@@ -44,6 +44,39 @@
 	// Server-side jobbkø: diff av hendelsesloggen («starter» / «ferdig (n ms)»
 	// / «feilet») fanger opp også kortvarige jobber; status 'kjoerer' er
 	// sikkerhetsnettet for lange jobber som gikk i gang før page load.
+	//
+	// Støyfilter: husarbeid som tre-sjekk, meta-synk og sidecar-vakt går på
+	// sekunder eller mindre og står i løkker (vakten hvert 60. sekund) — de
+	// skal IKKE lage toast ved hver runde. En pill vises derfor bare hvis
+	// jobben fortsatt går etter 3 s, eller en fullføring tok ≥ 3 s (feil
+	// vises alltid).
+	const VIS_GRENSE_MS = 3_000;
+	const ventendeStart = new Map<string, ReturnType<typeof setTimeout>>();
+	const ferdigTid = new Map<string, number>();
+	const startTid = new Map<string, number>();
+
+	function planleggVisning(navn: string): void {
+		const gammel = ventendeStart.get(navn);
+		if (gammel) clearTimeout(gammel);
+		const start = startTid.get(navn) ?? Date.now();
+		const t = setTimeout(() => {
+			ventendeStart.delete(navn);
+			// Vis bare hvis jobben ikke er fullført etter planlagt start.
+			if ((ferdigTid.get(navn) ?? 0) < start) {
+				startProsess(`jobb:${navn}`, visningsnavn(navn));
+			}
+		}, VIS_GRENSE_MS);
+		ventendeStart.set(navn, t);
+	}
+
+	function avbrytVisning(navn: string): void {
+		const t = ventendeStart.get(navn);
+		if (t) {
+			clearTimeout(t);
+			ventendeStart.delete(navn);
+		}
+	}
+
 	let sisteHendelseTid = $state(0);
 	$effect(() => {
 		let avbrutt = false;
@@ -74,10 +107,23 @@
 						for (const h of nye) {
 							if (!initialisert) continue; // første poll: bare etablerer posisjon
 							if (h.melding === 'starter') {
-								startProsess(`jobb:${h.navn}`, visningsnavn(h.navn));
-							} else if (/^ferdig \(/.test(h.melding)) {
-								fullforProsess(`jobb:${h.navn}`, visningsnavn(h.navn), 'Ferdig', true);
+								startTid.set(h.navn, h.tid);
+								planleggVisning(h.navn);
+							} else if (/^ferdig \((\d+) ms\)/.test(h.melding)) {
+								ferdigTid.set(h.navn, h.tid);
+								avbrytVisning(h.navn);
+								const varighet = Number(/ferdig \((\d+) ms\)/.exec(h.melding)?.[1] ?? 0);
+								if (varighet >= VIS_GRENSE_MS) {
+									fullforProsess(
+										`jobb:${h.navn}`,
+										visningsnavn(h.navn),
+										`Ferdig på ${(varighet / 1000).toFixed(1)} s`,
+										true
+									);
+								}
 							} else if (/^feilet/.test(h.melding)) {
+								ferdigTid.set(h.navn, h.tid);
+								avbrytVisning(h.navn);
 								fullforProsess(
 									`jobb:${h.navn}`,
 									visningsnavn(h.navn),

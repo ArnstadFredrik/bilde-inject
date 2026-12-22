@@ -9,6 +9,12 @@ export default defineConfig({
 	test: {
 		include: ['src/**/*.test.ts'],
 		setupFiles: ['tests/setup.ts'],
+		// Exiftool-spawns kan overstige vitests standard 5 s på belastede
+		// delte verter; og parallelle filer (hver med egne exiftool-kall)
+		// overbelaster verten — seriekjør og gi god tid.
+		testTimeout: 20_000,
+		hookTimeout: 20_000,
+		fileParallelism: false,
 		// node som globalt miljø: server-testene (scan/vedlikehold/stats/settings
 		// …) importerer node:sqlite, som ikke kan bundles i jsdom/client-miljøet
 		// («Cannot bundle Node.js built-in node:sqlite» i CI). Komponenttester
