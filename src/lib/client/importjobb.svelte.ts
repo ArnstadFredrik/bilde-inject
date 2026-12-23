@@ -3,6 +3,7 @@ import { invalidateAll } from '$app/navigation';
 export type FilStatus =
 	| 'kø'
 	| 'opplaster'
+	| 'staget'
 	| 'leser'
 	| 'lagret'
 	| 'xmp'
@@ -47,6 +48,12 @@ export interface ImportJobb {
 	aarFunnet: number[];
 	/** Fase-tellere for fremdriftsvisning. */
 	stagetAntall: number;
+	/** Byte-total for staging-opplastingen (for tidsestimat). */
+	totalByte: number;
+	/** Byte lastet opp hittil (fullførte filer + pågående fil). */
+	opplastetByte: number;
+	/** Tidspunkt første opplasting startet (epoch ms), eller null. */
+	opplastStart: number | null;
 	exifAntall: number;
 	xmpAntall: number;
 	previewAntall: number;
@@ -164,6 +171,9 @@ export function startImport(files: File[], prosjektnavn: string): void {
 		aktivFil: null,
 		aarFunnet: [],
 		stagetAntall: 0,
+		totalByte: files.reduce((sum, file) => sum + file.size, 0),
+		opplastetByte: 0,
+		opplastStart: null,
 		exifAntall: 0,
 		xmpAntall: 0,
 		previewAntall: 0,
@@ -181,13 +191,18 @@ export function startImport(files: File[], prosjektnavn: string): void {
 function postMedFremdrift(
 	url: string,
 	body: FormData,
-	paaFremdrift: (prosent: number) => void
+	paaFremdrift: (prosent: number, lastetByte: number) => void
 ): Promise<{ status: number; bodyTekst: string }> {
 	return new Promise((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
 		xhr.open('POST', url);
 		xhr.upload.onprogress = (e) => {
-			if (e.lengthComputable) paaFremdrift(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+			if (e.lengthComputable) {
+				paaFremdrift(
+					Math.min(100, Math.round((e.loaded / e.total) * 100)),
+					e.loaded
+				);
+			}
 		};
 		xhr.onload = () => resolve({ status: xhr.status, bodyTekst: xhr.responseText });
 		xhr.onerror = () => reject(new Error('Nettverksfeil under opplasting'));
@@ -199,21 +214,30 @@ function postMedFremdrift(
 async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[]): Promise<void> {
 	if (!jobb) return;
 	let stagedOk = 0;
+	// Byte fra filer som er ferdig opplastet (vellykket eller ikke) — ETA
+	// skal ikke telle dem med som gjenstående.
+	let ferdigByte = 0;
 	for (const [index, file] of files.entries()) {
 		if (!jobb) return;
 		jobb.sender = true;
 		jobb.aktivIndex = index;
+		if (!jobb.opplastStart) jobb.opplastStart = Date.now();
 		jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: 0 };
 		try {
 			const body = new FormData();
 			body.set('jobb', jobb.id);
 			body.set('navn', file.name);
 			body.append('fil', file);
-			const { status, bodyTekst } = await postMedFremdrift('/import/stage', body, (prosent) => {
-				if (jobb) {
-					jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: prosent };
+			const { status, bodyTekst } = await postMedFremdrift(
+				'/import/stage',
+				body,
+				(prosent, lastet) => {
+					if (jobb) {
+						jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: prosent };
+						jobb.opplastetByte = ferdigByte + lastet;
+					}
 				}
-			});
+			);
 			jobb.sender = false;
 			if (status < 200 || status >= 300) {
 				throw new Error(feilTekst(status, bodyTekst));
@@ -222,8 +246,8 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 			stagedOk += 1;
 			if (jobb) jobb.stagetAntall += 1;
 			jobb.fremdrift[file.name] = {
-				status: 'kø',
-				detalj: `staget · ${info.aar ?? 'ukjent år'}`
+				status: 'staget',
+				detalj: String(info.aar ?? 'ukjent år')
 			};
 			if (info.aar !== null && jobb && !jobb.aarFunnet.includes(info.aar)) {
 				jobb.aarFunnet = [...jobb.aarFunnet, info.aar].sort((a, b) => a - b);
@@ -234,6 +258,8 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 				jobb.fremdrift[file.name] = { status: 'feilet', detalj: (e as Error).message };
 			}
 		}
+		ferdigByte += file.size;
+		if (jobb) jobb.opplastetByte = ferdigByte;
 	}
 	if (!jobb) return;
 
@@ -270,8 +296,10 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 		if (!jobb) return;
 		const forrige = jobb.fremdrift[fil];
 		// Sluttstatuser kan komme to ganger (preview + ferdig-hendelsen):
-		// tell bare første gang.
-		const varAlleredeSlutt = forrige && !AKTIV.has(forrige.status) && forrige.status !== 'kø';
+		// tell bare første gang. «staget» er opplasting ferdig, ikke en
+		// import-sluttstatus — den skal ikke blokkere første telling.
+		const varAlleredeSlutt =
+			forrige && !AKTIV.has(forrige.status) && forrige.status !== 'kø' && forrige.status !== 'staget';
 		jobb.fremdrift[fil] = { status, detalj: detalj ?? forrige?.detalj };
 		if (!varAlleredeSlutt && !AKTIV.has(status) && status !== 'kø') jobb.ferdige += 1;
 	};

@@ -52,6 +52,33 @@
 		}
 		return detaljer;
 	});
+
+	/**
+	 * Tidsestimat for staging-opplastingen: gjennomsnittsfart hittil mot
+	 * gjenstående byte. Vises ikke før det er grunnlag for et anslag
+	 * (litt data + litt tid) — ellers blir det bare støy.
+	 */
+	const opplastingEta = $derived.by(() => {
+		if (!jobb || jobb.fase !== 'stager' || !jobb.sender || !jobb.opplastStart) return null;
+		const bruktMs = Date.now() - jobb.opplastStart;
+		if (jobb.opplastetByte < 512 * 1024 || bruktMs < 2_000) return null;
+		const fartBytePerS = jobb.opplastetByte / (bruktMs / 1000);
+		if (fartBytePerS <= 0) return null;
+		const gjenstaarMs = ((jobb.totalByte - jobb.opplastetByte) / fartBytePerS) * 1000;
+		return formaterTid(gjenstaarMs);
+	});
+
+	/** Kompakt norsk tidsformat: «ca. 40 s», «ca. 2 min», «ca. 1 t 5 min». */
+	function formaterTid(ms: number): string {
+		if (ms < 0) ms = 0;
+		const sekunder = Math.round(ms / 1000);
+		if (sekunder < 60) return `ca. ${Math.max(5, sekunder)} s`;
+		const minutter = Math.round(sekunder / 60);
+		if (minutter < 60) return `ca. ${minutter} min`;
+		const timer = Math.floor(minutter / 60);
+		const rest = minutter % 60;
+		return rest > 0 ? `ca. ${timer} t ${rest} min` : `ca. ${timer} t`;
+	}
 </script>
 
 {#if vis}
@@ -110,6 +137,9 @@
 						Stager bilder — {jobb.sender
 							? `laster opp fil ${jobb.aktivIndex + 1}/${jobb.filer.length}`
 							: `${jobb.stagetAntall}/${jobb.filer.length} staget`}
+						{#if jobb.sender && opplastingEta}
+							<span class="eta">· {opplastingEta} igjen</span>
+						{/if}
 					{:else if jobb.busy}
 						Importerer «{jobb.prosjektnavn}»
 						{#if jobb.aktivFil}
@@ -234,6 +264,13 @@
 	.tittel :global(.aktiv-fil) {
 		font-weight: 400;
 		opacity: 0.7;
+	}
+
+	/* Tidsestimat i topplinja: tabular-sifre så ikke tallet «hopper». */
+	.tittel :global(.eta) {
+		font-weight: 400;
+		opacity: 0.7;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.statusfelt {

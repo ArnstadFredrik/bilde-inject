@@ -99,8 +99,18 @@
 		background: light-dark(rgba(220, 38, 38, 0.08), rgba(220, 38, 38, 0.15));
 	}
 
+	/* Opplasting fullført: grønn prikk-følelse, men roligere enn «ferdig». */
+	.liste li[data-status='staget'] {
+		background: light-dark(rgba(22, 163, 74, 0.05), rgba(22, 163, 74, 0.1));
+	}
+
 	.liste li[data-status='ferdig'] {
 		background: light-dark(rgba(22, 163, 74, 0.08), rgba(22, 163, 74, 0.15));
+	}
+
+	.liste li[data-status='staget'] :global(.ikon),
+	.liste li[data-status='ferdig'] :global(.ikon) {
+		color: light-dark(#15803d, #4ade80);
 	}
 
 	.liste :global([data-slot='filnavn']) {
@@ -114,6 +124,7 @@
 		text-align: end;
 	}
 
+	.liste :global([data-slot='status'][data-status='staget']),
 	.liste :global([data-slot='status'][data-status='ferdig']) {
 		color: light-dark(#15803d, #4ade80);
 	}

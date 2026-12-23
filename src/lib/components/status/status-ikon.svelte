@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { AlertTriangleIcon, CircleCheckIcon, CircleXIcon, ClockIcon, FileIcon, LoaderCircleIcon } from '@lucide/svelte';
+	import {
+		AlertTriangleIcon,
+		CircleCheckIcon,
+		CircleXIcon,
+		ClockIcon,
+		CloudUploadIcon,
+		FileIcon,
+		LoaderCircleIcon
+	} from '@lucide/svelte';
 	import type { FilFremdrift, FilStatus } from '#lib/client/importjobb.svelte';
 
 	let { fremdrift, busy }: { fremdrift: FilFremdrift | undefined; busy: boolean } = $props();
@@ -12,6 +20,8 @@
 		{#if busy}<ClockIcon />{:else}<FileIcon />{/if}
 	{:else if AKTIV.has(fremdrift.status)}
 		<LoaderCircleIcon class="spin" />
+	{:else if fremdrift.status === 'staget'}
+		<CloudUploadIcon />
 	{:else if fremdrift.status === 'ferdig'}
 		<CircleCheckIcon />
 	{:else if fremdrift.status === 'hoppet-over'}

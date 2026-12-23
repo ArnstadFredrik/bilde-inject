@@ -39,6 +39,25 @@ describe('StatusListe', () => {
 		expect(screen.getByText(/ikke et støttet bildeformat/)).toBeTruthy();
 	});
 
+	it('ferdig opplastet fil viser Lastet opp-rad med staget-status', () => {
+		render(StatusListe, {
+			props: {
+				filer: ['a.RAF', 'b.jpg'],
+				fremdrift: {
+					'a.RAF': { status: 'staget', detalj: '2024' },
+					'b.jpg': { status: 'kø' }
+				},
+				busy: true
+			}
+		});
+		expect(screen.getByText('Lastet opp — 2024')).toBeTruthy();
+		const rad = screen.getByText('Lastet opp — 2024').closest('li');
+		expect(rad?.getAttribute('data-status')).toBe('staget');
+		expect(rad?.textContent).toContain('a.RAF');
+		// Filen som ennå ikke er lastet opp viser fortsatt Venter-kø.
+		expect(screen.getByText('b.jpg').closest('li')?.getAttribute('data-status')).toBe('kø');
+	});
+
 	it('uratede filer i kjørende jobb viser Venter-rad uten detalj', () => {
 		render(StatusListe, {
 			props: { filer: ['x.jpg'], fremdrift: { 'x.jpg': { status: 'kø' } }, busy: true }

@@ -4,6 +4,7 @@ import type { FilStatus } from '#lib/client/importjobb.svelte';
 export const STATUS_TEKST: Record<FilStatus, string> = {
 	kø: '',
 	opplaster: 'Laster opp',
+	staget: 'Lastet opp',
 	leser: 'Leser EXIF',
 	lagret: 'Lagret',
 	xmp: 'Skriver XMP',
