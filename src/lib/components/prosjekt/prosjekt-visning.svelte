@@ -17,6 +17,7 @@
 	import FilterBar from '#lib/components/prosjekt/filterbar.svelte';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
+	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';
 	import type { LibraryImage } from '#lib/server/library/scan';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
@@ -26,12 +27,14 @@
 		ar,
 		navn,
 		beskrivelse,
-		prosjektTagger
+		prosjektTagger,
+		rapidrawKlar = false
 	}: {
 		ar: number;
 		navn: string;
 		beskrivelse: string;
 		prosjektTagger: Promise<string[]>;
+		rapidrawKlar?: boolean;
 	} = $props();
 
 	// Bildene strømmes fortløpende fra /bilder (NDJSON): hver linje legges inn
@@ -441,6 +444,9 @@
 	<div class="tittel-rad">
 		<h1>{navn}</h1>
 		<MetaSynkKnapp ar={String(ar)} navn={navn} />
+		{#if rapidrawKlar}
+			<RedigerKnapp ar={String(ar)} navn={navn} />
+		{/if}
 		<ProsjektPanel
 			ar={String(ar)}
 			navn={navn}

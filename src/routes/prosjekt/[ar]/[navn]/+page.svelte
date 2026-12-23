@@ -13,4 +13,5 @@
 	navn={data.name}
 	beskrivelse={data.beskrivelse}
 	prosjektTagger={data.prosjektTagger}
+	rapidrawKlar={data.rapidrawKlar}
 />

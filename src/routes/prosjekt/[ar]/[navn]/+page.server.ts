@@ -3,6 +3,7 @@ import path from 'node:path';
 import { libraryRoot } from '#lib/server/library/config';
 import { scanProject } from '#lib/server/library/scan';
 import { resolveProjectDir } from '#lib/server/library/project-access';
+import { erRapidrawKlar } from '#lib/server/library/rapidraw';
 import type { PageServerLoad } from './$types';
 
 const DATA_FILE = 'prosjekt.json';
@@ -44,5 +45,13 @@ export const load: PageServerLoad = async ({ params }) => {
 
 	const beskrivelse = await lesBeskrivelse(ar, navn);
 
-	return { year: Number(ar), name: navn, beskrivelse, prosjektTagger };
+	return {
+		year: Number(ar),
+		name: navn,
+		beskrivelse,
+		prosjektTagger,
+		// Rediger-knappen vises bare når RapidRAW-integrasjonen er konfigurert
+		// og testet OK (innstillinger → RapidRAW).
+		rapidrawKlar: erRapidrawKlar()
+	};
 };
