@@ -134,11 +134,15 @@
 					{:else if jobb.fase === 'venter-aar'}
 						Velg år-struktur
 					{:else if jobb.busy && jobb.fase === 'stager'}
-						Stager bilder — {jobb.sender
-							? `laster opp fil ${jobb.aktivIndex + 1}/${jobb.filer.length}`
-							: `${jobb.stagetAntall}/${jobb.filer.length} staget`}
-						{#if jobb.sender && opplastingEta}
-							<span class="eta">· {opplastingEta} igjen</span>
+						{#if jobb.sender}
+							<!-- Kort tittel mens en fil laster opp, så ETA-en ikke
+							     blir ellipset bort i den 24 rem smale draweren. -->
+							Laster opp fil {jobb.aktivIndex + 1}/{jobb.filer.length}
+							{#if opplastingEta}
+								<span class="eta">· {opplastingEta} igjen</span>
+							{/if}
+						{:else}
+							Stager bilder — {jobb.stagetAntall}/{jobb.filer.length} staget
 						{/if}
 					{:else if jobb.busy}
 						Importerer «{jobb.prosjektnavn}»
