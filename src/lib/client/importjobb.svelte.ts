@@ -1,4 +1,5 @@
 import { invalidateAll } from '$app/navigation';
+import { hentSamtidige } from './opplastingsinnstillinger.svelte';
 
 export type FilStatus =
 	| 'kø'
@@ -52,6 +53,12 @@ export interface ImportJobb {
 	opplastetByte: number;
 	/** Tidspunkt første opplasting startet (epoch ms), eller null. */
 	opplastStart: number | null;
+	/**
+	 * Fartsprøver for hele opplastingsjobben: {tid, opplastetByte} per
+	 * fremdriftshendelse, nyest sist. ETA for HELE jobben regnes ut av
+	 * siste ~5 sekunder av disse (enkeltfilenes fremdrift mater vinduet).
+	 */
+	fartProever: Array<{ tid: number; byte: number }>;
 	exifAntall: number;
 	xmpAntall: number;
 	previewAntall: number;
@@ -171,6 +178,7 @@ export function startImport(files: File[], prosjektnavn: string): void {
 		totalByte: files.reduce((sum, file) => sum + file.size, 0),
 		opplastetByte: 0,
 		opplastStart: null,
+		fartProever: [],
 		exifAntall: 0,
 		xmpAntall: 0,
 		previewAntall: 0,
@@ -208,12 +216,8 @@ function postMedFremdrift(
 	});
 }
 
-/**
- * Antall filer som lastes opp samtidig i staging-fasen. 3 gir god
- * gjennomstrømning uten å begrave verken nettverket eller serveren
- * (hver stage-forespørsel kjører exiftool på filen den mottar).
- */
-const SAMTIDIGE_OPLASTINGER = 3;
+/** Antall fartsprøver som beholdes i vinduet (ca. 5 s ved hyppige hendelser). */
+const MAKS_FARTPROEVER = 40;
 
 async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[]): Promise<void> {
 	if (!jobb) return;
@@ -229,6 +233,15 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 		let sum = 0;
 		for (const lastet of aktive.values()) sum += lastet;
 		return sum;
+	}
+
+	/** Registrerer en fartsprøve for hele jobben (kalles per fremdriftshendelse). */
+	function fartsproeve(): void {
+		if (!jobb) return;
+		jobb.fartProever.push({ tid: Date.now(), byte: jobb.opplastetByte });
+		if (jobb.fartProever.length > MAKS_FARTPROEVER) {
+			jobb.fartProever = jobb.fartProever.slice(-MAKS_FARTPROEVER);
+		}
 	}
 
 	async function lastOppEn(file: File): Promise<void> {
@@ -249,6 +262,7 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 					jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: prosent };
 					aktive.set(file.name, lastet);
 					jobb.opplastetByte = ferdigByte + sumAktive();
+					fartsproeve();
 				}
 			);
 			if (status < 200 || status >= 300) {
@@ -278,9 +292,10 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 		}
 	}
 
-	// Arbeiderpool: SAMTIDIGE_OPLASTINGER jobber henter filer fra køen til
-	// alle er ferdig opplastet.
-	const antallArbeidere = Math.min(SAMTIDIGE_OPLASTINGER, files.length);
+	// Arbeiderpool: antallet styres av innstillingen (tannhjulet i
+	// draweren), og leses ved jobbstart — endring midt i en pågående jobb
+	// gjelder fra neste import.
+	const antallArbeidere = Math.min(hentSamtidige(), files.length);
 	await Promise.all(
 		Array.from({ length: antallArbeidere }, async () => {
 			for (;;) {

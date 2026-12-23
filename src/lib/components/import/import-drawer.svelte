@@ -1,6 +1,19 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { LoaderCircleIcon, ChevronUpIcon, ChevronDownIcon, XIcon } from '@lucide/svelte';
+	import {
+		LoaderCircleIcon,
+		ChevronUpIcon,
+		ChevronDownIcon,
+		Settings2Icon,
+		XIcon
+	} from '@lucide/svelte';
+	import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/svelte/popover';
+	import {
+		hentSamtidige,
+		MAX as MAKS_SAMTIDIG,
+		MIN as MIN_SAMTIDIG,
+		settSamtidige
+	} from '#lib/client/opplastingsinnstillinger.svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
 	import StatusListe from '#lib/components/status/status-liste.svelte';
@@ -54,19 +67,53 @@
 	});
 
 	/**
-	 * Tidsestimat for staging-opplastingen: gjennomsnittsfart hittil mot
-	 * gjenstående byte. Vises ikke før det er grunnlag for et anslag
-	 * (litt data + litt tid) — ellers blir det bare støy.
+	 * Tidsestimat for HELE opplastingsjobben (alle filer, alle byte):
+	 * farten måles i et glidende vindu (~5 s) av fartsprøvene som hver
+	 * enkeltfils fremdrift mater, og gjenstående byte er totalen minus
+	 * alt som er lastet opp. Vises ikke før det er grunnlag for et
+	 * anslag — ellers blir det bare støy.
 	 */
 	const opplastingEta = $derived.by(() => {
 		if (!jobb || jobb.fase !== 'stager' || jobb.senderAntall === 0 || !jobb.opplastStart) return null;
 		const bruktMs = Date.now() - jobb.opplastStart;
 		if (jobb.opplastetByte < 512 * 1024 || bruktMs < 2_000) return null;
-		const fartBytePerS = jobb.opplastetByte / (bruktMs / 1000);
-		if (fartBytePerS <= 0) return null;
-		const gjenstaarMs = ((jobb.totalByte - jobb.opplastetByte) / fartBytePerS) * 1000;
+
+		const fart = aktuellFart();
+		if (fart <= 0) return null;
+		const gjenstaarMs = ((jobb.totalByte - jobb.opplastetByte) / fart) * 1000;
 		return formaterTid(gjenstaarMs);
 	});
+
+	/** Byte- og fartsrad for hele jobben, under totalfremdriftslinjen. */
+	const opplastingDetaljer = $derived.by(() => {
+		if (!jobb || jobb.fase !== 'stager' || jobb.opplastetByte === 0) return null;
+		const fart = aktuellFart();
+		return `${formatBytes(jobb.opplastetByte)} av ${formatBytes(jobb.totalByte)}${
+			fart > 0 ? ` · ${formatBytes(fart)}/s` : ''
+		}`;
+	});
+
+	/**
+	 * Farten akkurat nå: siste ~5 sekundene av fartsprøvene (eldste prøve
+	 * som fortsatt er innenfor vinduet, mot den nyeste). Er vinduet
+	 * stille (>8 s siden siste prøve, f.eks. under en pause) faller vi
+	 * tilbake til snittet siden start.
+	 */
+	function aktuellFart(): number {
+		if (!jobb || !jobb.opplastStart || jobb.fartProever.length < 2) return 0;
+		const nå = Date.now();
+		const prøver = jobb.fartProever;
+		const siste = prøver[prøver.length - 1];
+		if (nå - siste.tid > 8_000) {
+			// Gammelt vindu: bruk hele historikken som fallback.
+			const bruktS = (nå - jobb.opplastStart) / 1000;
+			return bruktS > 0 ? jobb.opplastetByte / bruktS : 0;
+		}
+		const eldst = prøver.find((p) => siste.tid - p.tid <= 5_000) ?? prøver[0];
+		const vinduMs = siste.tid - eldst.tid;
+		if (vinduMs < 1_500) return 0; // for kort grunnlag — la vinduet vokse
+		return ((siste.byte - eldst.byte) / vinduMs) * 1000;
+	}
 
 	/** Kompakt norsk tidsformat: «ca. 40 s», «ca. 2 min», «ca. 1 t 5 min». */
 	function formaterTid(ms: number): string {
@@ -156,6 +203,37 @@
 					{/if}
 				</span>
 				<div class="knapper">
+					<!-- Opplastingsinnstillinger: antall samtidige filer.
+					     Draweren sitter nederst — popover åpner oppover. -->
+					<Popover>
+						<PopoverTrigger
+							aria-label="Opplastingsinnstillinger"
+							onclick={(event) => event.stopPropagation()}
+						>
+							<Settings2Icon aria-hidden="true" />
+						</PopoverTrigger>
+						<PopoverContent side="top" align="end" class="innstillinger-panel">
+							<h2>Opplastingsinnstillinger</h2>
+							<p class="innstillinger-hint">
+								Antall filer som lastes opp samtidig.
+								{#if jobb?.busy && jobb.fase === 'stager'}
+									Endringen gjelder fra neste import.
+								{/if}
+							</p>
+							<div class="samtidig-valg" role="radiogroup" aria-label="Antall samtidige opplastinger">
+								{#each Array.from({ length: MAKS_SAMTIDIG - MIN_SAMTIDIG + 1 }, (_, i) => MIN_SAMTIDIG + i) as antall (antall)}
+									<button
+										type="button"
+										role="radio"
+										aria-checked={antall === hentSamtidige()}
+										onclick={() => settSamtidige(antall)}
+									>
+										{antall}
+									</button>
+								{/each}
+							</div>
+						</PopoverContent>
+					</Popover>
 					{#if (!jobb || !jobb.busy) && !jobb?.feil}
 						<button type="button" aria-label="Lukk importstatus" onclick={avsluttImportJobb}>
 							<XIcon aria-hidden="true" />
@@ -190,7 +268,9 @@
 							<ProgressIndicator />
 						</ProgressTrack>
 					</Progress>
-					{#if faseDetaljer.length > 0}
+					{#if opplastingDetaljer && jobb.fase === 'stager'}
+						<p class="faseliste">{opplastingDetaljer}</p>
+					{:else if faseDetaljer.length > 0}
 						<p class="faseliste">{faseDetaljer.join(' · ')}</p>
 					{/if}
 					{#if !jobb.busy && !jobb.feil && jobb.resultat}
@@ -329,7 +409,8 @@
 		gap: 0.25rem;
 	}
 
-	.knapper button {
+	/* Trigger-knapper renderes av ui-sdk (popover/ren html) — globalt. */
+	.knapper :global(button) {
 		display: inline-flex;
 		border: none;
 		background: none;
@@ -339,8 +420,49 @@
 		border-radius: 0.25rem;
 	}
 
-	.knapper button:hover {
+	.knapper :global(button:hover) {
 		background: var(--ui-muted);
+	}
+
+	/* Innstillings-popoveren renderes i top layer — globale selektorer. */
+	:global(.innstillinger-panel) {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		min-width: min(16rem, calc(100vw - 2rem));
+	}
+
+	:global(.innstillinger-panel) h2 {
+		margin: 0;
+		font-size: 0.9rem;
+	}
+
+	:global(.innstillinger-hint) {
+		margin: 0;
+		font-size: 0.78rem;
+		opacity: 0.75;
+	}
+
+	:global(.samtidig-valg) {
+		display: flex;
+		gap: 0.3rem;
+	}
+
+	:global(.samtidig-valg button) {
+		flex: 1;
+		padding: 0.35rem 0;
+		border: 1px solid var(--ui-border);
+		border-radius: var(--ui-radius);
+		background: none;
+		font-variant-numeric: tabular-nums;
+		cursor: pointer;
+	}
+
+	:global(.samtidig-valg button[aria-checked='true']) {
+		background: var(--ui-primary);
+		border-color: var(--ui-primary);
+		color: var(--ui-primary-foreground);
+		font-weight: 600;
 	}
 
 	.knapper :global(svg) {
