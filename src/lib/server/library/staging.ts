@@ -60,16 +60,37 @@ export function finnJobb(id: string): StagedJob | undefined {
 	return jobber.get(validerId(id));
 }
 
+/** Pågående opprettelser (single-flight): parallelle stage-kall deler én jobb. */
+const opprettelser = new Map<string, Promise<StagedJob>>();
+
 async function opprettJobb(id: string): Promise<StagedJob> {
-	await sweepGamle();
-	const eksisterende = finnJobb(id);
+	// Pågående opprettelse først: den som venter på promise-en får også med
+	// seg mkdir — jobber-registreringen skjer synkront, men mappen finnes
+	// ikke fysisk før opprettelsen er ferdig.
+	const pågår = opprettelser.get(id);
+	if (pågår) return pågår;
+	const eksisterende = jobber.get(id);
 	if (eksisterende) return eksisterende;
 	// Opprett deterministisk mappe under tmpdir med id i navnet.
 	const dir = path.join(tmpdir(), `${STAGING_PREFIX}${id}`);
-	await mkdir(dir, { recursive: true });
 	const job: StagedJob = { id, dir, filer: new Map(), opprettet: Date.now() };
-	jobber.set(id, job);
-	return job;
+	const promise = (async () => {
+		// Registrer i Map-en SYNKRONT (første await), så parallelle kall
+		// ikke rekker å opprette hver sin jobb og overskrive hverandre.
+		jobber.set(id, job);
+		try {
+			await sweepGamle();
+			await mkdir(dir, { recursive: true });
+		} catch (e) {
+			jobber.delete(id);
+			throw e;
+		} finally {
+			opprettelser.delete(id);
+		}
+		return job;
+	})();
+	opprettelser.set(id, promise);
+	return promise;
 }
 
 /** Stager én fil for en jobb: lagres på tmp, EXIF-år leses, returneres som info. */

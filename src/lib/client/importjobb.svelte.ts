@@ -38,10 +38,8 @@ export interface ImportJobb {
 	fremdrift: Record<string, FilFremdrift>;
 	busy: boolean;
 	fase: JobbFase;
-	/** True mens en fil lastes opp til serveren. */
-	sender: boolean;
-	/** Indeks på filen som behandles nå. */
-	aktivIndex: number;
+	/** Antall filer som lastes opp til serveren akkurat nå (0 = ingen). */
+	senderAntall: number;
 	/** Filnavn på bildet som behandles akkurat nå (settes av 'leser'-hendelsen). */
 	aktivFil: string | null;
 	/** Distinkte EXIF-år funnet under staging (sortert). */
@@ -50,7 +48,7 @@ export interface ImportJobb {
 	stagetAntall: number;
 	/** Byte-total for staging-opplastingen (for tidsestimat). */
 	totalByte: number;
-	/** Byte lastet opp hittil (fullførte filer + pågående fil). */
+	/** Byte lastet opp hittil (fullførte filer + filer under opplasting). */
 	opplastetByte: number;
 	/** Tidspunkt første opplasting startet (epoch ms), eller null. */
 	opplastStart: number | null;
@@ -166,8 +164,7 @@ export function startImport(files: File[], prosjektnavn: string): void {
 		fremdrift: Object.fromEntries(filnavn.map((navn) => [navn, { status: 'kø' as const }])),
 		busy: true,
 		fase: 'stager',
-		sender: false,
-		aktivIndex: -1,
+		senderAntall: 0,
 		aktivFil: null,
 		aarFunnet: [],
 		stagetAntall: 0,
@@ -211,16 +208,32 @@ function postMedFremdrift(
 	});
 }
 
+/**
+ * Antall filer som lastes opp samtidig i staging-fasen. 3 gir god
+ * gjennomstrømning uten å begrave verken nettverket eller serveren
+ * (hver stage-forespørsel kjører exiftool på filen den mottar).
+ */
+const SAMTIDIGE_OPLASTINGER = 3;
+
 async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[]): Promise<void> {
 	if (!jobb) return;
 	let stagedOk = 0;
 	// Byte fra filer som er ferdig opplastet (vellykket eller ikke) — ETA
 	// skal ikke telle dem med som gjenstående.
 	let ferdigByte = 0;
-	for (const [index, file] of files.entries()) {
+	// Lastet byte per fil som er under opplasting akkurat nå.
+	const aktive = new Map<string, number>();
+	let nesteIndex = 0;
+
+	function sumAktive(): number {
+		let sum = 0;
+		for (const lastet of aktive.values()) sum += lastet;
+		return sum;
+	}
+
+	async function lastOppEn(file: File): Promise<void> {
 		if (!jobb) return;
-		jobb.sender = true;
-		jobb.aktivIndex = index;
+		jobb.senderAntall += 1;
 		if (!jobb.opplastStart) jobb.opplastStart = Date.now();
 		jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: 0 };
 		try {
@@ -232,35 +245,53 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 				'/import/stage',
 				body,
 				(prosent, lastet) => {
-					if (jobb) {
-						jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: prosent };
-						jobb.opplastetByte = ferdigByte + lastet;
-					}
+					if (!jobb) return;
+					jobb.fremdrift[file.name] = { status: 'opplaster', opplastet: prosent };
+					aktive.set(file.name, lastet);
+					jobb.opplastetByte = ferdigByte + sumAktive();
 				}
 			);
-			jobb.sender = false;
 			if (status < 200 || status >= 300) {
 				throw new Error(feilTekst(status, bodyTekst));
 			}
 			const info = JSON.parse(bodyTekst) as { aar: number | null };
 			stagedOk += 1;
-			if (jobb) jobb.stagetAntall += 1;
+			jobb.stagetAntall += 1;
 			jobb.fremdrift[file.name] = {
 				status: 'staget',
 				detalj: String(info.aar ?? 'ukjent år')
 			};
-			if (info.aar !== null && jobb && !jobb.aarFunnet.includes(info.aar)) {
+			if (info.aar !== null && !jobb.aarFunnet.includes(info.aar)) {
 				jobb.aarFunnet = [...jobb.aarFunnet, info.aar].sort((a, b) => a - b);
 			}
 		} catch (e) {
 			if (jobb) {
-				jobb.sender = false;
 				jobb.fremdrift[file.name] = { status: 'feilet', detalj: (e as Error).message };
 			}
+		} finally {
+			aktive.delete(file.name);
+			ferdigByte += file.size;
+			if (jobb) {
+				jobb.senderAntall = Math.max(0, jobb.senderAntall - 1);
+				jobb.opplastetByte = ferdigByte + sumAktive();
+			}
 		}
-		ferdigByte += file.size;
-		if (jobb) jobb.opplastetByte = ferdigByte;
 	}
+
+	// Arbeiderpool: SAMTIDIGE_OPLASTINGER jobber henter filer fra køen til
+	// alle er ferdig opplastet.
+	const antallArbeidere = Math.min(SAMTIDIGE_OPLASTINGER, files.length);
+	await Promise.all(
+		Array.from({ length: antallArbeidere }, async () => {
+			for (;;) {
+				if (!jobb || nesteIndex >= files.length) return;
+				const file = files[nesteIndex];
+				nesteIndex += 1;
+				await lastOppEn(file);
+			}
+		})
+	);
+
 	if (!jobb) return;
 
 	if (stagedOk === 0) {
@@ -272,13 +303,13 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 	// Flerårs-bunter: brukeren velger struktur før noe lander i biblioteket.
 	if (jobb.aarFunnet.length > 1) {
 		jobb.fase = 'venter-aar';
-		jobb.sender = false;
+		jobb.senderAntall = 0;
 		return;
 	}
 	// Auto-videre ved 0 eller 1 år: fasen må først til venter-aar, siden
 	// startFullforing krever den (ellers henger importen i «stager» for godt).
 	jobb.fase = 'venter-aar';
-	jobb.sender = false;
+	jobb.senderAntall = 0;
 	const aar = jobb.aarFunnet[0];
 	startFullforing({ modus: aar === undefined ? 'exif' : 'fast', aar });
 }

@@ -59,7 +59,7 @@
 	 * (litt data + litt tid) — ellers blir det bare støy.
 	 */
 	const opplastingEta = $derived.by(() => {
-		if (!jobb || jobb.fase !== 'stager' || !jobb.sender || !jobb.opplastStart) return null;
+		if (!jobb || jobb.fase !== 'stager' || jobb.senderAntall === 0 || !jobb.opplastStart) return null;
 		const bruktMs = Date.now() - jobb.opplastStart;
 		if (jobb.opplastetByte < 512 * 1024 || bruktMs < 2_000) return null;
 		const fartBytePerS = jobb.opplastetByte / (bruktMs / 1000);
@@ -134,10 +134,10 @@
 					{:else if jobb.fase === 'venter-aar'}
 						Velg år-struktur
 					{:else if jobb.busy && jobb.fase === 'stager'}
-						{#if jobb.sender}
-							<!-- Kort tittel mens en fil laster opp, så ETA-en ikke
+						{#if jobb.senderAntall > 0}
+							<!-- Kort tittel mens filene laster opp, så ETA-en ikke
 							     blir ellipset bort i den 24 rem smale draweren. -->
-							Laster opp fil {jobb.aktivIndex + 1}/{jobb.filer.length}
+							Laster opp {jobb.senderAntall} {jobb.senderAntall === 1 ? 'fil' : 'filer'}
 							{#if opplastingEta}
 								<span class="eta">· {opplastingEta} igjen</span>
 							{/if}
