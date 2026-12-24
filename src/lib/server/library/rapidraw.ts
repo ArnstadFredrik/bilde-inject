@@ -46,11 +46,21 @@ function skrivInnstilling(nokkel: string, verdi: string): void {
 		.run(nokkel, verdi);
 }
 
+/** Renser et token limt inn fra rrweb.json eller UI-snuttene: uten anførselstegn og «Bearer»-prefiks. */
+export function rensToken(rå: string): string {
+	return rå
+		.trim()
+		.replace(/^["']|["']$/g, '')
+		.trim()
+		.replace(/^Bearer\s+/i, '')
+		.trim();
+}
+
 /** Leser RapidRAW-innstillingene (tomme strenger = ikke satt). */
 export function hentRapidrawConfig(): RapidrawConfig {
 	return {
 		url: lesInnstilling('rapidrawUrl')?.trim() ?? '',
-		token: lesInnstilling('rapidrawToken')?.trim() ?? '',
+		token: rensToken(lesInnstilling('rapidrawToken') ?? ''),
 		bibliotekSti: lesInnstilling('rapidrawBibliotekSti')?.trim() ?? ''
 	};
 }
@@ -58,7 +68,7 @@ export function hentRapidrawConfig(): RapidrawConfig {
 /** Lagrer RapidRAW-innstillingene og nullstiller koblingsstatusen. */
 export function lagreRapidrawConfig(config: RapidrawConfig): void {
 	skrivInnstilling('rapidrawUrl', config.url.trim());
-	skrivInnstilling('rapidrawToken', config.token.trim());
+	skrivInnstilling('rapidrawToken', rensToken(config.token));
 	skrivInnstilling('rapidrawBibliotekSti', config.bibliotekSti.trim());
 	settKobling(false, 'Innstillinger endret — test tilkoblingen på nytt');
 }
@@ -128,7 +138,16 @@ async function mcpKall(config: RapidrawConfig, navn: string, argumenter: Record<
 		}),
 		signal: AbortSignal.timeout(6_000)
 	});
-	if (svar.status === 401) throw new Error('Token ble avvist av RapidRAW (401)');
+	if (svar.status === 401) {
+		// RapidRAW avviser med nøyaktig token-sammenligning: vanlige årsaker
+		// er anførselstegn/Bearer-prefiks i tokenet, et gammelt token (ny
+		// data-volum), eller at en reverse proxy strippet Authorization.
+		const kropp = await svar.text().catch(() => '');
+		const detalj = /"error"\s*:\s*"([^"]+)"/.exec(kropp)?.[1] ?? '';
+		throw new Error(
+			`Token ble avvist av RapidRAW (401)${detalj ? `: ${detalj}` : ''} — sjekk at tokenet er den nakne verdien av mcpToken i /data/rrweb.json (uten anførselstegn og «Bearer»), og at URL-en ikke går via en proxy som fjerner Authorization-headeren`
+		);
+	}
 	if (svar.status === 404) throw new Error('Finner ikke /mcp på URL-en — sjekk adressen');
 	if (!svar.ok) throw new Error(`RapidRAW svarte ${svar.status}`);
 	const tekst = await svar.text();

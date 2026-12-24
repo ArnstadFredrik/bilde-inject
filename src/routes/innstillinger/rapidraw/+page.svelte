@@ -103,7 +103,7 @@
 			spellcheck="false"
 		/>
 		<FieldDescription
-			>Fra «AI Editor → AI clients» i RapidRAW, eller rrweb.json på serveren. Brukes kun lokalt på serveren din.</FieldDescription
+			>Den nakne verdien av «mcpToken» i rrweb.json (hent med <code>docker exec &lt;container&gt; cat /data/rrweb.json</code>) — uten anførselstegn og uten «Bearer»-prefiks.</FieldDescription
 		>
 	</Field>
 
