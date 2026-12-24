@@ -207,8 +207,10 @@ export interface RedigerValg {
 }
 
 /**
- * Velger bildet prosjektet skal åpnes på: høyest ratede bilde (rating > 0),
- * ellers første bilde med preview, ellers første bilde.
+ * Velger bildet prosjektet skal åpnes på. Fredriks arbeidsflyt: flagg før
+ * stjerner — så førstevalget er det FØRSTE FLAGGEDE bildet (i
+ * prosjektrekkefølge). Uten flagg: høyest ratede bilde, ellers første med
+ * preview, ellers første bilde. Avviste (rating −1) velges aldri.
  */
 export async function velgRedigerBilde(
 	ar: string,
@@ -219,8 +221,15 @@ export async function velgRedigerBilde(
 	const projectDir = resolveProjectDir(rot, ar, navn);
 	const { images } = await scanProject(rot, Number(ar), navn);
 	if (images.length === 0) throw new Error('Prosjektet har ingen bilder');
-	const kandidater = [...images].sort((a, b) => b.rating - a.rating);
-	const valgt = kandidater.find((bilde) => bilde.rating > 0) ?? kandidater.find((bilde) => bilde.preview) ?? kandidater[0];
+	const levende = images.filter((bilde) => bilde.rating >= 0);
+	const valgt =
+		levende.find((bilde) => bilde.flag) ??
+		[...levende]
+			.sort((a, b) => b.rating - a.rating)
+			.find((bilde) => bilde.rating > 0) ??
+		levende.find((bilde) => bilde.preview) ??
+		levende[0] ??
+		images[0];
 	const sti = path.join(projectDir, valgt.subfolder, valgt.file);
 	return { sti, rapidrawSti: oversettTilRapidrawSti(sti, config), navn: valgt.file };
 }
