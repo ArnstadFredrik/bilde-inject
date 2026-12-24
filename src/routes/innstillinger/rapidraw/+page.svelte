@@ -23,7 +23,7 @@
 	// svelte-ignore state_referenced_locally
 	let kobling = $state<Koblingstatus | null>(data.kobling);
 
-	const satt = $derived(url.trim() !== '' && token.trim() !== '' && bibliotekSti.trim() !== '');
+	const kanTeste = $derived(url.trim() !== '' && token.trim() !== '' && bibliotekSti.trim() !== '');
 
 	async function lagre() {
 		lagrer = true;
@@ -76,8 +76,11 @@
 <h2>RapidRAW Web — redigeringsintegrasjon</h2>
 
 <p class="ledetekst">
-	Fyll inn tilkoblingen til rapidraw-web-containeren din. Når alt er satt og tilkoblingen er testet,
-	vises en «Rediger prosjekt»-knapp på hvert prosjekt som åpner utvalget ditt i RapidRAW.
+	Fyll inn tilkoblingen til RapidRAW Web og lagre — da vises «Rediger prosjekt»-knappen på alle
+	prosjektene. Knappen åpner URL-en i <strong>din</strong> nettleser, så den virker også når RapidRAW
+	ligger bak en gateway (Pangolin o.l.) som bare maskinen din kan nå. Token og
+	tilkoblingstesten er valgfrie og brukes bare til å åpne utvalgsbildet automatisk i en
+	allerede åpen RapidRAW-fane — det krever at <em>appens server</em> kan nå RapidRAW direkte.
 </p>
 
 <div class="skjema">
@@ -118,6 +121,11 @@
 
 	{#if testFeil}
 		<p class="melding feil" role="alert">{testFeil}</p>
+		<p class="melding">
+			Står RapidRAW bak en gateway (Pangolin o.l.)? Da kan appens server ikke nå det direkte —
+			«Rediger prosjekt»-knappen virker uansett (den sender deg til URL-en), men utvalgsbildet
+			åpnes ikke automatisk i en åpen fane.
+		</p>
 	{/if}
 	{#if testOk}
 		<p class="melding ok" role="status">{testOk}</p>
@@ -138,7 +146,7 @@
 		<Button onclick={lagre} disabled={lagrer || tester}>
 			{#if lagrer}Lagrer …{:else}Lagre innstillinger{/if}
 		</Button>
-		<Button onclick={test} disabled={lagrer || tester || !satt}>
+		<Button onclick={test} disabled={lagrer || tester || !kanTeste} title="Valgfri: krever at appens server kan nå RapidRAW direkte">
 			{#if tester}<LoaderCircleIcon class="snurr" aria-hidden="true" /> Tester …{:else}<PlugZapIcon aria-hidden="true" /> Test tilkobling{/if}
 		</Button>
 		{#if url.trim().startsWith('http')}

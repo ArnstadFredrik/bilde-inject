@@ -73,9 +73,9 @@ export function lagreRapidrawConfig(config: RapidrawConfig): void {
 	settKobling(false, 'Innstillinger endret — test tilkoblingen på nytt');
 }
 
-/** Er alle tre innstillingene satt? */
+/** Er innstillingene lagret? URL og biblioteksti må være satt; token er valgfritt (kreves bare for automatisk bilde-åpning). */
 export function erRapidrawKonfigurert(config = hentRapidrawConfig()): boolean {
-	return config.url !== '' && config.token !== '' && config.bibliotekSti !== '';
+	return config.url !== '' && config.bibliotekSti !== '';
 }
 
 /** Oversetter en bilde-inject-sti til RapidRAWs stirområde. */
@@ -111,10 +111,20 @@ export function hentKobling(): Koblingstatus | null {
 	}
 }
 
-/** Er RapidRAW-integrasjonen klar (konfigurert + testet OK)? */
+/**
+ * Er RapidRAW-integrasjonen klar? Kriteriet er KUN at URL og biblioteksti er
+ * lagret — tilkoblingstesten er valgfri. RapidRAW bak en gateway (Pangolin
+ * o.l.) er ikke nåbar fra appens server, men «Rediger prosjekt» sender
+ * brukeren til URL-en i dennes nettleser uansett; token-et brukes da til
+ * et stille sideoppdrag som bare virker ved direkte nett.
+ */
 export function erRapidrawKlar(): boolean {
-	const kobling = hentKobling();
-	return erRapidrawKonfigurert() && kobling?.ok === true;
+	return erRapidrawKonfigurert();
+}
+
+/** Kan photo.select-forsøket i det hele tatt prøves? (token satt) */
+export function kanVelgeIRapidraw(config = hentRapidrawConfig()): boolean {
+	return erRapidrawKonfigurert(config) && config.token !== '';
 }
 
 /**

@@ -2,23 +2,27 @@ import { error, json } from '@sveltejs/kit';
 import {
 	apneIRapidraw,
 	erRapidrawKlar,
-	hentKobling,
 	hentRapidrawConfig,
+	kanVelgeIRapidraw,
 	velgRedigerBilde
 } from '#lib/server/library/rapidraw';
 import type { RequestHandler } from './$types';
 
 /**
- * «Rediger prosjekt»: velger prosjektets høyest ratede bilde, ber RapidRAW
- * (via MCP photo.select) åpne det i en åpen nettfane, og returnerer URL-en
- * som klienten åpner i en ny fane. Mangler innstillinger eller er
- * tilkoblingen ikke testet, svares 400 — knappen skal ikke vises, men
- * endpointet forsvarer seg likevel.
+ * «Rediger prosjekt»: velger prosjektets første flaggede bilde (ellers
+ * høyest ratede) og svarer umiddelbart med URL-en, som klienten åpner i
+ * en ny fane i BRUKERENS nettleser — derfor virker dette også når
+ * RapidRAW ligger bak en gateway (Pangolin e.l.) som bare brukerens
+ * maskin kan nå.
+ *
+ * Er token satt, fyres photo.select av som et stille sideoppdrag: ved
+ * direkte nett (appens server kan nå RapidRAW) lander en eventuell åpen
+ * fane på bildet; bak gateway feiler det lydløst. Siden svaret ikke
+ * venter på det, koster forsøket ingen ventetid.
  */
 export const POST: RequestHandler = async ({ params }) => {
 	if (!erRapidrawKlar()) {
-		const kobling = hentKobling();
-		error(400, kobling?.melding ?? 'RapidRAW er ikke konfigurert og testet');
+		error(400, 'RapidRAW er ikke konfigurert (Innstillinger → RapidRAW)');
 	}
 	const config = hentRapidrawConfig();
 
@@ -29,14 +33,11 @@ export const POST: RequestHandler = async ({ params }) => {
 		error(400, (e as Error).message);
 	}
 
-	const apning = await apneIRapidraw(valg, config);
-	return json({
-		ok: true,
-		url: config.url,
-		bilde: valg.navn,
-		// null = bildet åpnet i en allerede åpen fane; tekst = hvorfor det ikke
-		// ble forsøkt/lyktes (f.eks. ingen fane åpen — den nye fanen viser
-		// appen, og brukeren velger prosjektet der).
-		feil: apning.feil
-	});
+	// Stille sideoppdrag: åpner bildet i en allerede åpen RapidRAW-fane
+	// hvis serveren har direkte nett og token er satt. Feil ignoreres.
+	if (kanVelgeIRapidraw(config)) {
+		void apneIRapidraw(valg, config).catch(() => undefined);
+	}
+
+	return json({ ok: true, url: config.url, bilde: valg.navn });
 };
