@@ -9,6 +9,10 @@ import { hentTre } from '#lib/server/library/tre-cache';
 export const GET: RequestHandler = async () => {
 	const { tre } = await hentTre();
 	return json({
-		projects: tre.projects.map((p) => ({ year: p.year, name: p.name }))
+		projects: tre.projects.map((p) => ({
+			year: p.year,
+			name: p.name,
+			imageCount: p.imageCount
+		}))
 	});
 };

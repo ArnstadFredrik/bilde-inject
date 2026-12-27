@@ -1,0 +1,107 @@
+import { error, json, type RequestHandler } from '@sveltejs/kit';
+import path from 'node:path';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { libraryRoot } from '#lib/server/library/config';
+import { inject } from '#lib/server/library/inject';
+import { sanitizeProjectName } from '#lib/server/library/paths';
+import { writeSidecar } from '#lib/server/library/xmp';
+import { generatePreview } from '#lib/server/library/preview';
+import { statistikkUgyldig } from '#lib/server/library/stats-cache';
+import { treUgyldig } from '#lib/server/library/tre-cache';
+import { planleggBibliotekIndeks } from '#lib/server/library/bilde-indeks';
+import { debugLog, feilLog } from '#lib/server/library/log';
+
+/**
+ * Import av ÉN fil direkte inn i et prosjekt — for klienter som laster
+ * opp fortløpende (fuji-transfer). Prosjektet opprettes ved behov;
+ * eksisterende prosjekt fylles på (copyUnique gir kollisjonssuffiks).
+ *
+ * multipart:
+ *  - prosjekt (påkrevd) — prosjektnavn
+ *  - aar (valgfri) — overstyr år (ellers EXIF-dato, fallback nå)
+ *  - fil (påkrevd) — RAF/JPEG/…
+ *
+ * JSON-svar: { ok, aar, prosjekt, lagretSom, mappe, preview }
+ */
+export const POST: RequestHandler = async ({ request }) => {
+	const startTid = Date.now();
+	const form = await request.formData().catch(() => null);
+	if (!form) error(400, 'Forventet multipart/form-data');
+
+	const prosjekt = String(form.get('prosjekt') ?? '').trim();
+	if (!prosjekt) error(400, 'Prosjektnavn mangler');
+	if (!sanitizeProjectName(prosjekt)) error(400, 'Ugyldig prosjektnavn');
+
+	const aarRaa = form.get('aar');
+	let aarOverride: number | undefined;
+	if (aarRaa !== null && String(aarRaa).trim() !== '') {
+		const n = Number(aarRaa);
+		if (!Number.isInteger(n) || n < 1900) error(400, 'Ugyldig år');
+		aarOverride = n;
+	}
+
+	const fil = form.get('fil');
+	if (!(fil instanceof File) || fil.size === 0) error(400, 'Ingen fil i opplastingen');
+
+	const staging = await mkdtemp(path.join(tmpdir(), 'bilde-inject-api-'));
+	try {
+		const stagingPath = path.join(staging, sanitizeFilename(fil.name));
+		await writeFile(stagingPath, Buffer.from(await fil.arrayBuffer()), { flag: 'wx' });
+
+		const result = await inject(
+			[{ name: fil.name, path: stagingPath }],
+			prosjekt,
+			{ root: libraryRoot(), aarOverride }
+		);
+
+		if (result.stored.length === 0) {
+			const aarsak = result.skipped[0]?.reason ?? 'ikke et støttet bildeformat';
+			error(400, `Hoppet over: ${aarsak}`);
+		}
+
+		const stored = result.stored[0];
+		const imagePath = path.join(result.projectDir, stored.subfolder, stored.stored);
+
+		let preview: { ok: boolean; aarsak?: string } = { ok: true };
+		try {
+			await writeSidecar(imagePath, { rating: 0, tags: [] });
+		} catch (e) {
+			feilLog(`api/import/fil: xmp feilet for ${stored.original}`, e);
+		}
+		try {
+			const outcome = await generatePreview(result.projectDir, stored.subfolder, stored.stored);
+			if (outcome.reason) preview = { ok: false, aarsak: outcome.reason };
+		} catch (e) {
+			preview = { ok: false, aarsak: (e as Error).message };
+		}
+
+		// Strukturen endret seg: oppdater tre, statistikk og bilde-indeks
+		treUgyldig();
+		statistikkUgyldig(2_000);
+		planleggBibliotekIndeks(3_000);
+
+		debugLog(`api/import/fil: lagret ${stored.original} i ${result.projectDir}`, {
+			ms: Date.now() - startTid
+		});
+
+		return json({
+			ok: true,
+			aar: result.year,
+			prosjekt: result.projectName,
+			lagretSom: stored.stored,
+			mappe: stored.subfolder,
+			preview
+		});
+	} catch (e) {
+		if (e instanceof Error && 'status' in (e as object)) throw e;
+		feilLog(`api/import/fil: feilet for ${fil.name}`, e);
+		error(500, (e as Error).message ?? 'Import feilet');
+	} finally {
+		await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+	}
+};
+
+function sanitizeFilename(name: string): string {
+	return path.basename(name).replace(/[/\\]/g, '_');
+}
