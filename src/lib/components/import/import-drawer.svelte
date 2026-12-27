@@ -15,6 +15,7 @@
 		settSamtidige
 	} from '#lib/client/opplastingsinnstillinger.svelte';
 	import { Button } from '@ui-sdk/svelte/button';
+	import { Input } from '@ui-sdk/svelte/input';
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
 	import StatusListe from '#lib/components/status/status-liste.svelte';
 	import AarValg from '#lib/components/import/aar-valg.svelte';
@@ -22,9 +23,67 @@
 		avsluttImportJobb,
 		hentImportJobb,
 		hentKlareFiler,
+		startImport,
 		startFullforing,
 		avbrytImport
 	} from '#lib/client/importjobb.svelte';
+
+	interface EksisterendeProsjekt {
+		year: number;
+		name: string;
+	}
+
+	// Import-cockpit: filene ligger klare, navn/mål velges her i draweren.
+	let importModus = $state<'nytt' | 'eksisterende'>('nytt');
+	let prosjektnavn = $state('');
+	let valgtProsjekt = $state('');
+	let prosjektliste = $state<EksisterendeProsjekt[]>([]);
+	let listerProsjekter = $state(false);
+
+	/** Prosjektene gruppert etter år, nyeste år først. */
+	const aarGrupper = $derived.by(() => {
+		const grupper = new Map<number, string[]>();
+		for (const p of prosjektliste) {
+			const liste = grupper.get(p.year) ?? [];
+			liste.push(p.name);
+			grupper.set(p.year, liste);
+		}
+		return [...grupper.entries()]
+			.sort((a, b) => b[0] - a[0])
+			.map(([aar, navn]) => ({ aar, prosjekter: navn.sort((a, b) => a.localeCompare(b, 'nb')) }));
+	});
+
+	// Hent prosjektlisten fra tre-cachen første gang brukeren trenger den.
+	$effect(() => {
+		if (importModus !== 'eksisterende' || prosjektliste.length > 0 || listerProsjekter) return;
+		listerProsjekter = true;
+		void fetch('/api/prosjekter')
+			.then((r) => r.json())
+			.then((data: { projects?: EksisterendeProsjekt[] }) => {
+				prosjektliste = data.projects ?? [];
+			})
+			.catch(() => {
+				listerProsjekter = false;
+			});
+	});
+
+	const kanStarte = $derived.by(() => {
+		if (klare.length === 0) return false;
+		if (importModus === 'nytt') return prosjektnavn.trim() !== '';
+		return valgtProsjekt !== '';
+	});
+
+	function startImporten() {
+		if (!kanStarte) return;
+		if (importModus === 'nytt') {
+			startImport(klare, prosjektnavn.trim());
+		} else {
+			const [aar, ...navnDeler] = valgtProsjekt.split('/');
+			const navn = navnDeler.join('/');
+			if (!aar || !navn) return;
+			startImport(klare, navn, Number(aar));
+		}
+	}
 
 	const jobb = $derived(hentImportJobb());
 	// Filer valgt i dropsonen som ennå ikke er startet.
@@ -131,6 +190,53 @@
 {#if vis}
 	{#snippet innhold()}
 		{#if !jobb && klare.length > 0}
+			<!-- Import-cockpit: navn eller eksisterende prosjekt + start. -->
+			<div class="cockpit">
+				<div class="modus-valg" role="radiogroup" aria-label="Importtil">
+					<button
+						type="button"
+						role="radio"
+						aria-checked={importModus === 'nytt'}
+						onclick={() => (importModus = 'nytt')}
+					>
+						Nytt prosjekt
+					</button>
+					<button
+						type="button"
+						role="radio"
+						aria-checked={importModus === 'eksisterende'}
+						onclick={() => (importModus = 'eksisterende')}
+					>
+						Eksisterende prosjekt
+					</button>
+				</div>
+
+				{#if importModus === 'nytt'}
+					<Input
+						bind:value={prosjektnavn}
+						placeholder="Prosjektnavn, f.eks. Høsttur på fjellet"
+						aria-label="Prosjektnavn"
+						autocomplete="off"
+						autocapitalize="sentences"
+						onkeydown={(e) => e.key === 'Enter' && startImporten()}
+					/>
+				{:else}
+					<select class="prosjektvalg" bind:value={valgtProsjekt} aria-label="Velg eksisterende prosjekt">
+						<option value="">Velg prosjekt…</option>
+						{#each aarGrupper as gruppe (gruppe.aar)}
+							<optgroup label={String(gruppe.aar)}>
+								{#each gruppe.prosjekter as navn (navn)}
+									<option value={`${gruppe.aar}/${navn}`}>{navn}</option>
+								{/each}
+							</optgroup>
+						{/each}
+					</select>
+				{/if}
+
+				<Button onclick={startImporten} disabled={!kanStarte}>
+					Importer {klare.length} {klare.length === 1 ? 'fil' : 'filer'}
+				</Button>
+			</div>
 			<!-- Filer valgt, importen ikke startet: vis dem som «kø» -->
 			<StatusListe
 				filer={klare.map((f) => f.name)}
@@ -254,11 +360,11 @@
 			</div>
 
 			{#if !minimer && !jobb && klare.length > 0}
-					<div class="statusfelt">
-						<p class="klar-hint">
-							Skriv inn prosjektnavn og trykk «Importer prosjekt» for å starte.
-						</p>
-					</div>
+				<div class="statusfelt">
+					<p class="klar-hint">
+						Gi prosjektet et navn — eller velg et eksisterende — og trykk Importer.
+					</p>
+				</div>
 			{:else if !minimer && jobb && (jobb.busy || jobb.fase === 'ferdig')}
 				<div class="statusfelt">
 					<Progress value={totalVerdi} max={jobb.filer.length}>
@@ -490,5 +596,50 @@
 	.resultat {
 		margin: 0;
 		font-size: 0.85rem;
+	}
+
+	/* Import-cockpit (klare filer, ikke startet). */
+	.cockpit {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding-block-end: 0.5rem;
+		border-block-end: 1px solid var(--ui-border);
+	}
+
+	.modus-valg {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.modus-valg button {
+		flex: 1;
+		padding: 0.35rem 0;
+		border: 1px solid var(--ui-border);
+		border-radius: var(--ui-radius);
+		background: none;
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+
+	.modus-valg button[aria-checked='true'] {
+		background: var(--ui-primary);
+		border-color: var(--ui-primary);
+		color: var(--ui-primary-foreground);
+		font-weight: 600;
+	}
+
+	.prosjektvalg {
+		width: 100%;
+		padding: 0.35rem 0.5rem;
+		border: 1px solid var(--ui-input, var(--ui-border));
+		border-radius: var(--ui-radius);
+		background: var(--ui-background);
+		color: inherit;
+		font-size: 0.85rem;
+	}
+
+	.cockpit :global(button[data-slot='button']) {
+		align-self: flex-start;
 	}
 </style>

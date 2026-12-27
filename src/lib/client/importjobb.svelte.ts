@@ -35,6 +35,11 @@ export interface ImportResultat {
 export interface ImportJobb {
 	id: string;
 	prosjektnavn: string;
+	/**
+	 * Mål-år ved import inn i et eksisterende prosjekt (null = nytt
+	 * prosjekt, år avgjøres av EXIF/år-valget som før).
+	 */
+	maalAar: number | null;
 	filer: string[];
 	fremdrift: Record<string, FilFremdrift>;
 	busy: boolean;
@@ -158,8 +163,12 @@ export function avbrytImport(): void {
  * Starter en import i bakgrunnen og returnerer umiddelbart. Fase 1 stager
  * filene på serveren (én POST per fil, EXIF-år leses der) — deretter spørres
  * brukeren om års-strukturen bare hvis bunken spenner over flere år.
+ *
+ * `maalAar` settes ved import inn i et EKSISTERENDE prosjekt: da brukes
+ * prosjektets år (modus fast) og år-valget hoppes over — filene havner i
+ * samme prosjektmappe med kollisjonssikre navn, ingenting overskrives.
  */
-export function startImport(files: File[], prosjektnavn: string): void {
+export function startImport(files: File[], prosjektnavn: string, maalAar?: number): void {
 	if (jobb?.busy) return;
 	klareFiler = []; // draweren viser jobb-statusen fra nå av
 	const id = nyJobbId();
@@ -167,6 +176,7 @@ export function startImport(files: File[], prosjektnavn: string): void {
 	jobb = {
 		id,
 		prosjektnavn,
+		maalAar: typeof maalAar === 'number' ? maalAar : null,
 		filer: filnavn,
 		fremdrift: Object.fromEntries(filnavn.map((navn) => [navn, { status: 'kø' as const }])),
 		busy: true,
@@ -313,6 +323,14 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 		jobb.busy = false;
 		jobb.fase = 'ferdig';
 		jobb.feil = 'Ingen filer kunne stages — se detaljer.';
+		return;
+	}
+	// Import inn i et eksisterende prosjekt: prosjektets år gjelder, EXIF-
+	// årene og år-valget hoppes over.
+	if (jobb.maalAar !== null) {
+		jobb.fase = 'venter-aar';
+		jobb.senderAntall = 0;
+		startFullforing({ modus: 'fast', aar: jobb.maalAar });
 		return;
 	}
 	// Flerårs-bunter: brukeren velger struktur før noe lander i biblioteket.
