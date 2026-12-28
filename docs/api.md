@@ -159,7 +159,9 @@ Fullføringen strømmer NDJSON-hendelser (`leser`/`lagret`/`xmp`/`preview`/
 
 ## Versjoner
 
-- v0.6.0: hash-sjekk + `hash`-felt på opplastingsendepunktene;
+- v0.7.0: hash-sjekk + `hash`-felt på opplastingsendepunktene;
   duplikatdeteksjon (avvisning uten skriving) på alle importveier.
-- v0.5.x: `GET /api/prosjekter`, `POST /api/import/fil` uten
-  duplikatdeteksjon.
+- v0.6.1: CORS for desktop-klienter (fuji-transfer) mot prosjekt-API-et.
+- v0.6.0: `GET /api/prosjekter`, `POST /api/import/fil` (enkeltfil-import),
+  `imageCount` i prosjekt-treet.
+- v0.5.x: første maskin-API-grunnlag.
