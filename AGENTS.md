@@ -27,9 +27,19 @@ side-spesifikke UI-blokker inline i en rute når det lar seg gjenbruke —
 trekk det ut som komponent som komponerer ui-sdk-deler, med navngitte
 kontroller (aria-label/label-del) og scoped stiler i komponenten.
 
+**Regel for gjenbrukbare komponenter (viktig):** enhver presentasjons-
+komponent som kan tjene BEGGE appene (bilde-inject og fuji-transfer) —
+alt i importflyten, prosjektvisning, meny, status, kort, merker —
+bygges i **`ui/src/lib/` i den felles pakken `@arnstadfredrik/bilde-ui`**
+og importeres derfra, aldri som lokal kopi i en app. App-eide komponenter
+(`src/lib/components/`) er kun for det som er spesifikt for én app.
+Dette gjelder også fremover: nye delkomponenter starter i pakken.
+Se `ui/README.md` for innhold og veikart.
+
 ## Layout og stil
 
-- Fundamentet er ui-sdk `web.css` + `src/app.css`: semantiske
+- Fundamentet er ui-sdk `web.css` + **`@arnstadfredrik/bilde-ui/tema.css`**
+  (felles basis-stiler, importeres rett etter web.css): semantiske
   fargevariabler (`--ui-background`, `--ui-border`, `--ui-primary`, …)
   og `light-dark()` for lys/mørk — **aldri rå hex-farger eller egne
   media queries for tema**. `--ui-radius: 0.5rem` og systemfonten i
