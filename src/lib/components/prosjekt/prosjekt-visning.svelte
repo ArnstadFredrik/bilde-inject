@@ -14,7 +14,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
-	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar, Merke, Tomt } from '@arnstadfredrik/bilde-ui';
+	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar, Merke, StorVisningSkall, Tomt } from '@arnstadfredrik/bilde-ui';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
 	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';
@@ -556,20 +556,16 @@
 	<DialogBackdrop />
 	<DialogContent initialFocus="content" class="storvisning">
 		{#if current}
-			<div class="storvisning-rad">
-				<div class="stor-bilde">
-					{#if previewUrl(current)}
-						<img
-							bind:this={storBildeElement}
-							onload={passendeStorrelse}
-							src={previewUrl(current)!}
-							alt={current.file}
-							style="transform: rotate({current.rotasjon ?? 0}deg); width: {storBredde ? `${storBredde}px` : 'auto'}; height: {storHoyde ? `${storHoyde}px` : 'auto'};"
-						/>
-					{:else}
-						<span class="ingen-preview">Ingen preview for {current.file}</span>
-					{/if}
-				</div>
+			<StorVisningSkall
+				src={previewUrl(current)}
+				alt={current.file}
+				rotasjon={current.rotasjon ?? 0}
+				bredde={storBredde}
+				hoyde={storHoyde}
+				bind:bilde={storBildeElement}
+				onLastet={passendeStorrelse}
+			>
+				{#snippet panel()}
 				<div class="stor-panel">
 					<DialogTitle class="stor-tittel">{current.file}</DialogTitle>
 					<p class="hint">{current.subfolder} · bilde {viewerIndex + 1} av {visible.length}</p>
@@ -636,7 +632,8 @@
 						</DialogClose>
 					</div>
 				</div>
-			</div>
+				{/snippet}
+			</StorVisningSkall>
 		{/if}
 	</DialogContent>
 </Dialog>
@@ -797,99 +794,9 @@
 		max-height: 92vh;
 	}
 
-	.storvisning-rad {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 18rem;
-		gap: 1.25rem;
-		min-height: 0;
-	}
-
-	.stor-bilde {
-		display: grid;
-		place-items: center;
-		/* Eksplisitt høyde: roterte bilder (90/270) får da et stabilt mål å
-		   tilpasses — ellers vokser boksen med bildet og målingen blir 0. */
-		height: 78vh;
-		background: rgba(127, 127, 127, 0.08);
-		border-radius: 0.5rem;
-		overflow: hidden;
-	}
-
-	.stor-bilde img {
-		max-width: 100%;
-		max-height: 78vh;
-		object-fit: contain;
-	}
-
-	.stor-panel {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		min-width: 0;
-	}
-
 	:global(.stor-tittel) {
 		font-size: 1.1rem;
 		overflow-wrap: anywhere;
 	}
 
-	.felt {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-	}
-
-	.felt-leder {
-		font-weight: 600;
-	}
-
-	.stor-knapper {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		margin-block-start: auto;
-	}
-
-	/* Mobil/touch: storvisningen stables (bilde over, panel under), bildet
-	   fyller mest mulig, knapper og panel komprimeres. */
-	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
-		.storvisning-rad {
-			grid-template-columns: 1fr;
-			gap: 0.5rem;
-		}
-
-		.stor-bilde img {
-			max-height: 52vh;
-		}
-
-		.stor-panel {
-			gap: 0.6rem;
-		}
-
-		.stor-knapper :global(button) {
-			height: 2.25rem;
-			padding-inline: 0.6rem;
-			font-size: 0.85rem;
-		}
-
-		.stor-knapper :global(button svg) {
-			width: 0.9rem;
-			height: 0.9rem;
-		}
-
-		.stor-knapper :global([data-slot='dialog-close']),
-		.stor-knapper :global(button.lukk) {
-			margin-inline-start: auto;
-		}
-	}
-
-	@media (max-width: 50rem) {
-		.storvisning-rad {
-			grid-template-columns: 1fr;
-		}
-
-		.stor-bilde img {
-			max-height: 55vh;
-		}
-	}
 </style>
