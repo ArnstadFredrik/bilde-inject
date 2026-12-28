@@ -135,6 +135,9 @@ disken. RapidRAWs endringer trekkes inn av `sidecar-vakt.ts`
 ## Konvensjoner
 
 - Norske commit-meldinger med ekte UTF-8-tegn (aldri `\\u00f8`-escapes).
+- **Maskin-API-kontrakten dokumenteres i `docs/api.md`** (og lenkes fra
+  README): endringer i `/api/*`-endepunktene MÅ oppdateres der —
+  fuji-transfer bygger mot den filen.
 - Kvalitetsport før commit: `npm run check && npm test && npm run build`.
 - Docker daemon finnes ikke på utviklingsverten: verifiser bygg lokalt med
   `npm run build` + `node build/index.js`; bildebygg verifiseres i CI

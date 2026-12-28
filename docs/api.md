@@ -1,0 +1,165 @@
+# Bilde Inject — maskin-API
+
+For programatiske klienter som laster opp bilder uten UI, f.eks.
+[fuji-transfer](https://github.com/ArnstadFredrik/fuji-transfer) på Mac.
+Alt er HTTP mot appens base-URL; ingen sesjon eller pålogging — appen er
+selvhostet bak din egen gateway.
+
+Alle eksempler bruker `curl` mot `http://localhost:3000`.
+
+## Hash-kontrakten (duplikatdeteksjon)
+
+Et bilde identifiseres innholdsbasert med **SHA-256 over hele filen, byte
+for byte** — ingenting annet:
+
+- Hele filen fra første til siste byte (RAF/JPEG/… som lagt ut av kameraet)
+- **Ingen** normalisering: ingen EXIF-rotasjon, ingen metadata-stripping,
+  ingen chunking/OMD-formater — rå bytes, `sha256(fileData)`
+- Output: 64 **små** hex-tegn (`[0-9a-f]{64}`)
+
+Rust (`sha2`-cruet — fuji-transfer):
+
+```rust
+use sha2::{Digest, Sha256};
+
+let mut hasher = Sha256::new();
+hasher.update(std::fs::read(&path)?);
+let hash: String = hasher.finalize().into_iter()
+    .map(|b| format!("{b:02x}")).collect();
+```
+
+Shell-motstykke (verifiser implementasjonen din mot dette):
+
+```sh
+sha256sum bilde.RAF   # → de 64 første tegnene er hash-en
+```
+
+Samme innhold gir alltid samme hash — uansett filnavn. En redigert kopi
+har derimot ny hash og importeres som et nytt bilde (intensjonen).
+
+## Flyten med pre-upload-sjekk (anbefalt)
+
+1. **Hash lokalt**: beregn SHA-256 per bilde på klienten.
+2. **Sjekk hva som finnes**: `POST /api/import/hash-sjekk` med alle
+   hash-ene — duplikatene trenger aldri lastes opp.
+3. **Last opp resten**: `POST /api/import/fil` per fil (gjerne med `hash`
+   feltet, så serveren slipper å hash-e på nytt).
+4. Eller: **`GET /api/prosjekter`** for å la brukeren velge eksisterende
+   prosjekt først.
+
+Svaret fra hash-sjekken er et øyeblikksbilde; `POST /api/import/fil`
+avviser uansett duplikater på nytt ved opplastingen, så et kappløp er
+trygt.
+
+## Endepunkter
+
+### `POST /api/import/hash-sjekk`
+
+Hvilke bilder finnes i biblioteket fra før? Send opptil 1000 hasher per
+kall.
+
+```sh
+curl -X POST http://localhost:3000/api/import/hash-sjekk \
+  -H 'content-type: application/json' \
+  -d '{"hashes": ["96a848…fc27", "ea4b2c…9d01"]}'
+```
+
+Svar — **kun treffene** er med; en hash som ikke står i `duplikater` er ny:
+
+```json
+{
+  "duplikater": {
+    "96a848…fc27": "2026/Dup-test (bilde/dup.jpg)"
+  }
+}
+```
+
+Stedsformatet er `"<år>/<prosjekt> (<subfolder>/<fil>)"`.
+
+Feil: `400` ved tomt `hashes`, flere enn 1000, eller hash som ikke matcher
+`^[0-9a-f]{64}$`.
+
+### `POST /api/import/fil`
+
+ÉN fil direkte inn i et prosjekt. Oppretter prosjektet ved behov;
+eksisterende prosjekt fylles på.
+
+Multipart-felter:
+
+| Felt       | Påkrevd | Beskrivelse                                             |
+| :--------- | :------ | :------------------------------------------------------ |
+| `prosjekt` | ja      | Prosjektnavn (saniteres; tomt/`..` avvises)             |
+| `fil`      | ja      | Selve bildefilen (RAF/JPEG/PNG/HEIC/…)                 |
+| `aar`      | nei     | Årstall som overstyrer EXIF-dato (f.eks. `2026`)        |
+| `hash`     | nei     | Klient-beregnet SHA-256 (hex) — hopper server-hashing   |
+
+```sh
+curl -X POST http://localhost:3000/api/import/fil \
+  -F 'prosjekt=Høsttur 2026' \
+  -F "hash=$HASH" \
+  -F 'fil=@DSCF0001.RAF'
+```
+
+Nytt bilde (HTTP 200):
+
+```json
+{
+  "ok": true,
+  "duplikat": false,
+  "aar": 2026,
+  "prosjekt": "Høsttur 2026",
+  "lagretSom": "DSCF0001.RAF",
+  "mappe": "raw",
+  "hash": "96a848…fc27",
+  "preview": { "ok": true }
+}
+```
+
+Duplikat (HTTP 200 — **ikke en feil**; ingenting er skrevet):
+
+```json
+{
+  "ok": true,
+  "duplikat": true,
+  "duplikatAv": "2026/Dup-test (bilde/dup.jpg)",
+  "fil": "DSCF0001.RAF"
+}
+```
+
+Semantikk:
+
+- RAW-filer lander i `raw/`, øvrige i `bilde/` (samt `.xmp`-sidecar og
+  webp-preview genereres automatisk).
+- Ulikt innhold med samme filnavn gir kollisjonssuffiks (`-1`, `-2`, …) —
+  aldri overskriving.
+- `hash`-feltet er et løfte fra klienten: serveren verifiserer det ikke
+  mot innholdet. En feil hash registreres som bildets identitet og gir
+  falske duplikater senere — hash riktig, eller utelatt feltet.
+- Feil: `400` ved ugyldige navn/år/hash-format, `400` «Hoppet over: …»
+  hvis filen ikke er et støttet bildeformat.
+
+### `GET /api/prosjekter`
+
+Alle prosjekter i biblioteket:
+
+```json
+{ "projects": [{ "year": 2026, "name": "Høsttur 2026", "imageCount": 42 }] }
+```
+
+Fra tre-cachen — raskt; `imageCount` fylles asynkront av bakgrunnsjobben.
+
+## Web-UI-flyten (for referanse)
+
+Nettleseren bruker samme duplikatdeteksjon via to andre endepunkter
+(`POST /import/stage` med valgfri `hash` + `POST /import/fullfor`), men
+maskinklienter bør holde seg til `/api/*` over — de er stabil kontrakt.
+Fullføringen strømmer NDJSON-hendelser (`leser`/`lagret`/`xmp`/`preview`/
+`duplikat`/`ferdig`/`feil`); dokumentert i koden i
+`src/routes/import/fullfor/+server.ts`.
+
+## Versjoner
+
+- v0.6.0: hash-sjekk + `hash`-felt på opplastingsendepunktene;
+  duplikatdeteksjon (avvisning uten skriving) på alle importveier.
+- v0.5.x: `GET /api/prosjekter`, `POST /api/import/fil` uten
+  duplikatdeteksjon.

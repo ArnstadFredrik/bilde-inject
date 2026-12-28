@@ -56,3 +56,10 @@ Miljøvariabler:
 | `SETTINGS_DB`   | Sti til SQLite-database for innstillinger   | minne      |
 
 Se også [IDEA.md](IDEA.md), [GOAL.md](GOAL.md) og [PLAN.md](PLAN.md).
+
+## Maskin-API
+
+Klienter uten UI (f.eks. fuji-transfer på Mac) laster opp bilder direkte —
+med innholdsbasert duplikatdeteksjon (SHA-256) og pre-upload-sjekk:
+se **[docs/api.md](docs/api.md)** for hele kontrakten, inkludert
+hash-algoritmen.
