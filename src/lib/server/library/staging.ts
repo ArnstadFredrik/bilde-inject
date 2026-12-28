@@ -98,11 +98,14 @@ async function opprettJobb(id: string): Promise<StagedJob> {
 	return promise;
 }
 
-/** Stager én fil for en jobb: lagres på tmp, EXIF-år leses, returneres som info. */
+/** Stager én fil for en jobb: lagres på tmp, EXIF-år leses, returneres som info.
+ * `klientHash` (valgfri): SHA-256 hex klienten har beregnet lokalt — da
+ * hopper serveren over egen hash-beregning og bruker denne direkte. */
 export async function stageFil(
 	jobId: string,
 	navn: string,
-	data: Buffer
+	data: Buffer,
+	klientHash?: string
 ): Promise<StageFileInfo> {
 	const id = validerId(jobId);
 	const job = await opprettJobb(id);
@@ -135,11 +138,23 @@ export async function stageFil(
 	// før importen er startet (draweren viser «Duplikat — finnes i …»).
 	let hash = '';
 	let duplikat = '';
-	try {
-		hash = await sha256Fil(target);
-		duplikat = finnesHashBeskrivelse(hash);
-	} catch {
-		// Hash-feil skal ikke blokkere opplastingen — fullføringen hash-er på nytt.
+	if (klientHash && /^[0-9a-f]{64}$/.test(klientHash)) {
+		hash = klientHash;
+	} else {
+		// ugyldig/avvikende klient-hash: falt tilbake på egen beregning,
+		// som allerede fanger avvik (f.eks. delvis opplasting)
+		try {
+			hash = await sha256Fil(target);
+		} catch {
+			hash = '';
+		}
+	}
+	if (hash) {
+		try {
+			duplikat = finnesHashBeskrivelse(hash);
+		} catch {
+			duplikat = '';
+		}
 	}
 	const info: StageFileInfo & { filnavn: string } = { navn, kind: mappe, aar, hash, duplikat, filnavn };
 	job.filer.set(navn, info);

@@ -45,6 +45,15 @@ export const POST: RequestHandler = async ({ request }) => {
 	const fil = form.get('fil');
 	if (!(fil instanceof File) || fil.size === 0) error(400, 'Ingen fil i opplastingen');
 
+	// Valgfri klient-beregnet SHA-256 (hex): pre-upload-sjekk og/eller
+	// hopping over serverens egen hash-beregning. Valideres UTENFOR try:
+	// error() inni try-blokken blir fanget av catch-all (HttpError arver
+	// ikke Error i Kit 3) og skulle blitt 500.
+	const klientHash = String(form.get('hash') ?? '').trim().toLowerCase();
+	if (klientHash && !/^[0-9a-f]{64}$/.test(klientHash)) {
+		error(400, 'Ugyldig hash-format (forventet 64 hex-tegn)');
+	}
+
 	const staging = await mkdtemp(path.join(tmpdir(), 'bilde-inject-api-'));
 	try {
 		const stagingPath = path.join(staging, sanitizeFilename(fil.name));
@@ -52,11 +61,13 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		// Innholdsbasert duplikatdeteksjon: hash sendes inn i inject(), som
 		// avviser kjente innhold uten å skrive — og registrerer nye hash-er.
-		let hash: string | undefined;
-		try {
-			hash = await sha256Fil(stagingPath);
-		} catch {
-			hash = undefined; // avvises da av injeksjonens egen beregning
+		let hash: string | undefined = klientHash || undefined;
+		if (!hash) {
+			try {
+				hash = await sha256Fil(stagingPath);
+			} catch {
+				hash = undefined; // avvises da av injeksjonens egen beregning
+			}
 		}
 
 		const result = await inject(

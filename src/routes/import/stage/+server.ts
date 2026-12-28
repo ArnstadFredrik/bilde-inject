@@ -19,11 +19,18 @@ export const POST: RequestHandler = async ({ request }) => {
 	const fil = form.get('fil');
 	if (!(fil instanceof File) || fil.size === 0) error(400, 'Ingen fil i opplastingen');
 
+	// Valgfri klient-beregnet SHA-256 (hex). Valideres UTENFOR try: error()
+	// inni try-blokken fanges av catch-all og ville blitt 400-melding som 500.
+	const klientHash = String(form.get('hash') ?? '').trim().toLowerCase();
+	if (klientHash && !/^[0-9a-f]{64}$/.test(klientHash)) {
+		error(400, 'Ugyldig hash-format (forventet 64 hex-tegn)');
+	}
+
 	debugLog(`stage: mottar fil`, { jobId, navn, byte: fil.size });
 
 	try {
 		const data = Buffer.from(await fil.arrayBuffer());
-		const info = await stageFil(jobId, navn, data);
+		const info = await stageFil(jobId, navn, data, klientHash || undefined);
 		debugLog(`stage: lagret på tmp`, {
 			jobId,
 			navn: info.navn,
