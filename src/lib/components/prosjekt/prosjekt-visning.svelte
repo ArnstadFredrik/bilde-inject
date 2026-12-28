@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, FlagIcon, LoaderCircleIcon, RotateCcwIcon, RotateCwIcon, StarIcon, XIcon } from '@lucide/svelte';
+	import { ChevronLeftIcon, ChevronRightIcon, CircleXIcon, CopyIcon, FlagIcon, LoaderCircleIcon, RotateCcwIcon, RotateCwIcon, StarIcon, XIcon } from '@lucide/svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import {
 		Dialog,
@@ -563,6 +563,11 @@
 					{#if image.flag}
 						<span class="flagg-merke" title="Valgt (plukkflagg)"><FlagIcon aria-hidden="true" /> Valgt</span>
 					{/if}
+					{#if image.duplikatAv}
+						<span class="duplikat-merke" title={`Samme innhold finnes også: ${image.duplikatAv}`}>
+							<CopyIcon aria-hidden="true" /> Duplikat
+						</span>
+					{/if}
 					{#if image.tags.length > 0}
 						<span class="kort-tags">
 							{#each image.tags as tag (tag)}
@@ -1062,6 +1067,20 @@
 	}
 
 	.avvis-merke :global(svg) {
+		width: 0.85rem;
+		height: 0.85rem;
+	}
+
+	.duplikat-merke {
+		display: inline-flex;
+		gap: 0.25rem;
+		align-items: center;
+		color: light-dark(#b45309, #fbbf24);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.duplikat-merke :global(svg) {
 		width: 0.85rem;
 		height: 0.85rem;
 	}

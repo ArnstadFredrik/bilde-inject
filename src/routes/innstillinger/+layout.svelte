@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ChartColumnIcon, FilterIcon, ImageIcon, ListIcon, WandSparklesIcon } from '@lucide/svelte';
+	import { ChartColumnIcon, CopyIcon, FilterIcon, ImageIcon, ListIcon, WandSparklesIcon } from '@lucide/svelte';
 	import { APP_VERSJON } from '#lib/versjon';
 	import type { Snippet } from 'svelte';
 
@@ -10,6 +10,7 @@
 		{ href: '/innstillinger/statistikk', tekst: 'Statistikk', ikon: ChartColumnIcon },
 		{ href: '/innstillinger/previews', tekst: 'Previews', ikon: ImageIcon },
 		{ href: '/innstillinger/ekskludering', tekst: 'Ekskludering', ikon: FilterIcon },
+		{ href: '/innstillinger/duplikater', tekst: 'Duplikater', ikon: CopyIcon },
 		{ href: '/innstillinger/rapidraw', tekst: 'RapidRAW', ikon: WandSparklesIcon },
 		{ href: '/innstillinger/jobber', tekst: 'Jobber', ikon: ListIcon }
 	];

@@ -1,5 +1,6 @@
 import { scanProjectIter } from '#lib/server/library/scan';
 import { libraryRoot } from '#lib/server/library/config';
+import { duplikatFlaggForProsjekt } from '#lib/server/library/hash';
 import {
 	hentIndekserteBilder,
 	lagretFingeravtrykk,
@@ -33,7 +34,10 @@ export const GET: RequestHandler = async ({ params }) => {
 	if (bilder.length > 0) {
 		const fp = await prosjektFingeravtrykk(libraryRoot(), ar, navn);
 		if (fp === lagretFingeravtrykk(ar, navn)) {
-			// Indeksen er fersk — server alt fra db på én slurr.
+			// Indeksen er fersk — server alt fra db på én slurr. Duplikat-
+			// flagget (finnes dette innholdet også et annet sted i
+			// biblioteket?) leses i én spørring.
+			const duplikater = duplikatFlaggForProsjekt(`${ar}/${navn}`);
 			const kropp =
 				bilder
 					.map((b) =>
@@ -45,7 +49,8 @@ export const GET: RequestHandler = async ({ params }) => {
 							rating: b.rating,
 							flag: b.flag,
 							tags: b.tags,
-							rotasjon: b.rotasjon
+							rotasjon: b.rotasjon,
+							duplikatAv: duplikater.get(`${b.subfolder}/${b.file}`) ?? null
 						})
 					)
 					.join('\n') + '\n{"ferdig":true}\n';

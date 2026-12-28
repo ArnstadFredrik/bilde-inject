@@ -50,3 +50,93 @@ export function registrerHash(prosjekt: string, subfolder: string, fil: string, 
 		)
 		.run(prosjekt, subfolder, fil, hash);
 }
+
+/**
+ * Duplikat-flagg for ett prosjekt: bilder hvis hash også finnes et annet
+ * sted i biblioteket (annet prosjekt, eller annen fil i samme prosjekt).
+ * Nøkkel: «<subfolder>/<fil>» → hvor det også finnes.
+ */
+export function duplikatFlaggForProsjekt(prosjekt: string): Map<string, string> {
+	const treff = dbInstans()
+		.prepare(
+			`SELECT a.subfolder AS subfolder, a.fil AS fil,
+			        (b.prosjekt || ' (' || b.subfolder || '/' || b.fil || ')') AS annen
+			 FROM bilde a
+			 JOIN bilde b
+			   ON a.hash = b.hash
+			  AND b.rowid != a.rowid
+			 WHERE a.hash IS NOT NULL AND a.prosjekt = ?
+			 GROUP BY a.rowid`
+		)
+		.all(prosjekt) as Array<{ subfolder: string; fil: string; annen: string }>;
+	const flagg = new Map<string, string>();
+	for (const rad of treff) flagg.set(`${rad.subfolder}/${rad.fil}`, rad.annen);
+	return flagg;
+}
+
+/** Én duplikatgruppe: samme innhold (hash) lagret flere steder. */
+export interface DuplikatBilde {
+	prosjekt: string;
+	ar: number;
+	navn: string;
+	subfolder: string;
+	fil: string;
+	preview: string | null;
+	raw: boolean;
+	/** Visnings-URL for previewet (null hvis det mangler). */
+	previewUrl: string | null;
+}
+
+export interface DuplikatGruppe {
+	hash: string;
+	bilder: DuplikatBilde[];
+}
+
+/**
+ * ALLE duplikatgruppene i biblioteket — samme innhold på flere steder
+ * (typisk importert før duplikatdeteksjonen kom i v0.7.0). Les-only:
+ * oversikten peker videre til prosjektene; appen sletter aldri.
+ */
+export function hentDuplikatGrupper(): DuplikatGruppe[] {
+	const db = dbInstans();
+	const hasher = db
+		.prepare(
+			`SELECT hash FROM bilde WHERE hash IS NOT NULL
+			 GROUP BY hash HAVING COUNT(*) > 1
+			 ORDER BY MIN(mtime_ms) DESC`
+		)
+		.all() as Array<{ hash: string }>;
+	const alle = db
+		.prepare(
+			`SELECT prosjekt, subfolder, fil, preview, raw FROM bilde WHERE hash = ?
+			 ORDER BY prosjekt, subfolder, fil`
+		);
+	const grupper: DuplikatGruppe[] = [];
+	for (const { hash } of hasher) {
+		const rader = alle.all(hash) as Array<{
+			prosjekt: string;
+			subfolder: string;
+			fil: string;
+			preview: string | null;
+			raw: number;
+		}>;
+		const bilder: DuplikatBilde[] = rader.map((r) => {
+			const [arStr, ...navnDeler] = r.prosjekt.split('/');
+			const navn = navnDeler.join('/');
+			return {
+				prosjekt: r.prosjekt,
+				ar: Number(arStr),
+				navn,
+				subfolder: r.subfolder,
+				fil: r.fil,
+				preview: r.preview,
+				raw: r.raw === 1,
+				previewUrl: r.preview
+					? `/prosjekt/${arStr}/${encodeURIComponent(navn)}/preview/${r.preview}`
+					: null
+			};
+		});
+		grupper.push({ hash, bilder });
+	}
+	return grupper;
+}

@@ -26,6 +26,8 @@ export interface LibraryImage {
 	tags: string[];
 	/** Visningsrotasjon i grader (db-indeks); 0/undefined når ikke indeksert. */
 	rotasjon?: number;
+	/** Hvor samme innhold også finnes i biblioteket (null = unikt/ukjent). */
+	duplikatAv?: string | null;
 }
 
 export interface ProjectDetail {
