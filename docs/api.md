@@ -143,10 +143,47 @@ Semantikk:
 Alle prosjekter i biblioteket:
 
 ```json
-{ "projects": [{ "year": 2026, "name": "Høsttur 2026", "imageCount": 42 }] }
+{
+  "projects": [
+    { "year": 2026, "name": "Høsttur 2026", "imageCount": 42, "duplikater": 3 }
+  ]
+}
 ```
 
 Fra tre-cachen — raskt; `imageCount` fylles asynkront av bakgrunnsjobben.
+`duplikater` = antall bilder i prosjektet som også finnes et annet sted i
+biblioteket (0 = ingen kjente duplikater; krever at bildene er hashet).
+
+### `GET /api/duplikater`
+
+Alle duplikatgruppene i biblioteket — samme innhold (SHA-256) på flere
+steder. Read-only oversikt; appen sletter aldri i biblioteket.
+
+```json
+{
+  "grupper": [
+    {
+      "hash": "96a848…fc27",
+      "bilder": [
+        {
+          "prosjekt": "2026/Høsttur 2026",
+          "ar": 2026,
+          "navn": "Høsttur 2026",
+          "subfolder": "bilde",
+          "fil": "IMG_0001.jpg",
+          "preview": "IMG_0001.jpg.webp",
+          "raw": false,
+          "previewUrl": "/prosjekt/2026/H%C3%B8sttur%202026/preview/IMG_0001.jpg.webp"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`previewUrl` er relativ til appens base-URL (HTTP-GET gir webp-previewen).
+Bilder som ikke er hashet ennå dekkes ikke — de fylls av
+«Hasher bilder»-jobben på serveren.
 
 ## Web-UI-flyten (for referanse)
 
@@ -159,6 +196,8 @@ Fullføringen strømmer NDJSON-hendelser (`leser`/`lagret`/`xmp`/`preview`/
 
 ## Versjoner
 
+- v0.8.1: `duplikater`-felt i `GET /api/prosjekter` + nytt
+  `GET /api/duplikater` (alle innholdsgrupper med steder og preview-URL).
 - v0.7.0: hash-sjekk + `hash`-felt på opplastingsendepunktene;
   duplikatdeteksjon (avvisning uten skriving) på alle importveier.
 - v0.6.1: CORS for desktop-klienter (fuji-transfer) mot prosjekt-API-et.

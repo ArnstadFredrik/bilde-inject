@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dbInstans } from './settings';
-import { duplikatFlaggForProsjekt, hentDuplikatGrupper } from './hash';
+import { duplikatAntallPerProsjekt, duplikatFlaggForProsjekt, hentDuplikatGrupper } from './hash';
 
 beforeEach(() => {
 	dbInstans().exec('DELETE FROM bilde');
@@ -52,5 +52,17 @@ describe('duplikatdeteksjon mot registeret', () => {
 
 		expect(hentDuplikatGrupper()).toHaveLength(0);
 		expect(duplikatFlaggForProsjekt('2024/Sommer').size).toBe(0);
+	});
+
+	it('duplikatantall per prosjekt (én spørring, alle prosjekter)', () => {
+		frø('2024/Sommer', 'bilde', 'a.jpg', 'hash1');
+		frø('2024/Sommer', 'bilde', 'a2.jpg', 'hash1'); // samme prosjekt × 2
+		frø('2025/Tur', 'bilde', 'b.jpg', 'hash1');
+		frø('2026/Vinter', 'bilde', 'c.jpg', 'hash2');
+
+		const antall = duplikatAntallPerProsjekt();
+		expect(antall.get('2024/Sommer')).toBe(2);
+		expect(antall.get('2025/Tur')).toBe(1);
+		expect(antall.has('2026/Vinter')).toBe(false);
 	});
 });

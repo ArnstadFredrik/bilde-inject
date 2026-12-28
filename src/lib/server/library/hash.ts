@@ -36,6 +36,23 @@ export function finnesHashBeskrivelse(hash: string): string {
 }
 
 /**
+ * Antall bilder PER PROSJEKT som også finnes et annet sted i biblioteket
+ * (duplikat-flagg). Én spørring; nøkkel «<år>/<navn>».
+ */
+export function duplikatAntallPerProsjekt(): Map<string, number> {
+	const rader = dbInstans()
+		.prepare(
+			`SELECT a.prosjekt AS prosjekt, COUNT(DISTINCT a.rowid) AS antall
+			 FROM bilde a
+			 JOIN bilde b ON a.hash = b.hash AND b.rowid != a.rowid
+			 WHERE a.hash IS NOT NULL
+			 GROUP BY a.prosjekt`
+		)
+		.all() as Array<{ prosjekt: string; antall: number }>;
+	return new Map(rader.map((r) => [r.prosjekt, r.antall]));
+}
+
+/**
  * Registrerer hash på bilde-raden (oppretter en minimal rad hvis indeksen
  * ikke har rukket). Kalles rett etter at en ny fil er lagret i biblioteket,
  * så et umiddelbart ny-import-forsøk av samme innhold fanges opp.
