@@ -13,6 +13,7 @@ export { default as Kort } from './lib/kort.svelte';
 export { default as Breadcrumbs, type Brotebit } from './lib/breadcrumbs.svelte';
 export { default as BildeRating } from './lib/bilde-rating.svelte';
 export { default as Drawer } from './lib/drawer.svelte';
+export { default as FremdriftRad } from './lib/fremdrift-rad.svelte';
 export { STATUS_TEKST } from './lib/status-tekst';
 export { haptikk } from './lib/haptikk';
 export type { FilStatus, FilFremdrift, AarModus } from './lib/typer';

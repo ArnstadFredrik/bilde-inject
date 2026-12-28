@@ -16,8 +16,7 @@
 	} from '#lib/client/opplastingsinnstillinger.svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Input } from '@ui-sdk/svelte/input';
-	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
-	import { Drawer, StatusListe } from '@arnstadfredrik/bilde-ui';
+		import { Drawer, FremdriftRad, StatusListe } from '@arnstadfredrik/bilde-ui';
 	import { AarValg } from '@arnstadfredrik/bilde-ui';
 	import {
 		avsluttImportJobb,
@@ -362,18 +361,18 @@
 				</div>
 			{:else if !minimer && jobb && (jobb.busy || jobb.fase === 'ferdig')}
 				<div class="statusfelt">
-					<Progress value={totalVerdi} max={jobb.filer.length}>
-						<ProgressLabel>{totalTekst}</ProgressLabel>
-						<ProgressValue />
-						<ProgressTrack>
-							<ProgressIndicator />
-						</ProgressTrack>
-					</Progress>
-					{#if opplastingDetaljer && jobb.fase === 'stager'}
-						<p class="faseliste">{opplastingDetaljer}</p>
-					{:else if faseDetaljer.length > 0}
-						<p class="faseliste">{faseDetaljer.join(' · ')}</p>
-					{/if}
+					<FremdriftRad
+						verdi={totalVerdi}
+						maks={jobb.filer.length}
+						tekst={totalTekst}
+						detaljer={
+							opplastingDetaljer && jobb.fase === 'stager'
+								? opplastingDetaljer
+								: faseDetaljer.length > 0
+									? faseDetaljer.join(' · ')
+									: undefined
+						}
+					/>
 					{#if !jobb.busy && !jobb.feil && jobb.resultat}
 						<div class="ferdig-rad">
 							<p class="ferdigtekst">✓ Alt ferdig — {jobb.resultat.lagretAntall} bilder lagret.</p>
@@ -415,13 +414,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
-	}
-
-	.faseliste {
-		margin: 0;
-		font-size: 0.75rem;
-		opacity: 0.75;
-		font-variant-numeric: tabular-nums;
 	}
 
 	.ferdig-rad {
