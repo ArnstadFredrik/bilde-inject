@@ -17,7 +17,7 @@
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Input } from '@ui-sdk/svelte/input';
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
-	import StatusListe from '#lib/components/status/status-liste.svelte';
+	import { StatusListe } from '@arnstadfredrik/bilde-ui';
 	import AarValg from '#lib/components/import/aar-valg.svelte';
 	import {
 		avsluttImportJobb,

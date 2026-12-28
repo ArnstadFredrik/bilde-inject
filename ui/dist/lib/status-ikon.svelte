@@ -9,7 +9,7 @@
 		FileIcon,
 		LoaderCircleIcon
 	} from '@lucide/svelte';
-	import type { FilFremdrift, FilStatus } from '#lib/client/importjobb.svelte';
+	import type { FilFremdrift, FilStatus } from './typer';
 
 	let { fremdrift, busy }: { fremdrift: FilFremdrift | undefined; busy: boolean } = $props();
 

@@ -1,4 +1,4 @@
-name: Bygg og push image
+name: Bygg og push image + publiser ui-pakke
 
 on:
   push:
@@ -41,3 +41,25 @@ jobs:
             APP_VERSJON=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Den felles ui-pakken (@arnstadfredrik/bilde-ui) publiseres til GitHub
+  # Packages ved hver tag. GITHUB_TOKEN kan publisere pakker eid av dette
+  # repoet; fuji-transfer får lesetilgang via pakkeinnstillingene (eller
+  # Fredriks PAT med read:packages).
+  ui-pakke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build:ui
+      - run: npm publish -w ui --access restricted --registry https://npm.pkg.github.com
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

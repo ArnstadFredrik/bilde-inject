@@ -14,7 +14,11 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"test": "vitest run"
+		"test": "vitest run",
+		"build:ui": "npm run -w ui build",
+		"precheck": "npm run build:ui",
+		"pretest": "npm run build:ui",
+		"prebuild": "npm run build:ui"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-node": "^6.0.7",
@@ -36,6 +40,10 @@
 		"@ui-sdk/svelte": "^0.1.0-beta.26",
 		"busboy": "^1.6.0",
 		"sharp": "^0.35.6",
-		"web-haptics": "^0.0.6"
-	}
+		"web-haptics": "^0.0.6",
+		"@arnstadfredrik/bilde-ui": "*"
+	},
+	"workspaces": [
+		"ui"
+	]
 }

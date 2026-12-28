@@ -1,29 +1,18 @@
 import { invalidateAll } from '$app/navigation';
+import type { FilFremdrift, FilStatus } from '@arnstadfredrik/bilde-ui';
 import { hentSamtidige } from './opplastingsinnstillinger.svelte';
 
-export type FilStatus =
-	| 'kø'
-	| 'opplaster'
-	| 'staget'
-	| 'leser'
-	| 'lagret'
-	| 'xmp'
-	| 'preview'
-	| 'ferdig'
-	| 'feilet'
-	| 'hoppet-over'
-	| 'duplikat';
+// FilStatus/FilFremdrift eies nå av den felles ui-pakken (samme type brukes
+// i fuji-transfer) — re-eksporteres her så appens eksisterende importer
+// fortsetter å virke.
+export type { FilStatus, FilFremdrift } from '@arnstadfredrik/bilde-ui';
 
 export type JobbFase = 'stager' | 'venter-aar' | 'fullforer' | 'ferdig';
 
 export type AarModus = 'exif' | 'fast';
 
-export interface FilFremdrift {
-	status: FilStatus;
-	detalj?: string;
-	/** Prosent lastet opp (0-100) mens status er «opplaster». */
-	opplastet?: number;
-}
+// FilFremdrift er også re-eksportert fra pakken (se over) — her brukes
+// typen importert fra pakken i resten av modulen.
 
 export interface ImportResultat {
 	aar: number;

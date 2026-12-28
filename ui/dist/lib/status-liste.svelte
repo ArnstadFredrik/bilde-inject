@@ -1,7 +1,7 @@
 <script lang="ts">
 	import StatusIkon from './status-ikon.svelte';
 	import { STATUS_TEKST } from './status-tekst';
-	import type { FilFremdrift } from '#lib/client/importjobb.svelte';
+	import type { FilFremdrift } from './typer';
 
 	let {
 		filer,

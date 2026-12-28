@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { BanIcon, FilterIcon, FlagIcon, FlagOffIcon, StarIcon } from '@lucide/svelte';
-	import { haptikk } from '#lib/client/haptikk';
+	import { haptikk } from './haptikk';
 
 	let {
 		minRating = $bindable(0),

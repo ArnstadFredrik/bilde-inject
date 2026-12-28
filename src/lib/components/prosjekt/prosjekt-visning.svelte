@@ -14,7 +14,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
-	import FilterBar from '#lib/components/prosjekt/filterbar.svelte';
+	import { Filterbar as FilterBar } from '@arnstadfredrik/bilde-ui';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
 	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';
