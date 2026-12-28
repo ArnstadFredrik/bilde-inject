@@ -17,7 +17,7 @@
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Input } from '@ui-sdk/svelte/input';
 	import { Progress, ProgressTrack, ProgressValue, ProgressLabel, ProgressIndicator } from '@ui-sdk/svelte/progress';
-	import { StatusListe } from '@arnstadfredrik/bilde-ui';
+	import { Drawer, StatusListe } from '@arnstadfredrik/bilde-ui';
 	import { AarValg } from '@arnstadfredrik/bilde-ui';
 	import {
 		avsluttImportJobb,
@@ -281,95 +281,79 @@
 		{/if}
 	{/snippet}
 
-	<aside class="drawer" data-fase={jobb?.fase ?? 'klar'} aria-label="Importstatus">
-		<!-- Hodet ligger utenfor rullefeltet og står fast: total progressbar
-		     og fase-tellere er synlige mens fillisten ruller under. -->
-		<header class="hode">
-			<div class="hode-rad">
-				{#if jobb?.busy}
-					<LoaderCircleIcon class="spin" aria-hidden="true" />
-				{:else if !jobb && klare.length > 0}
-					<span class="klar-prikke" aria-hidden="true"></span>
+	<!-- Skallet (fast liggende, fast hode, minimerbar) kommer fra den
+	     felles Drawer-primitiven; appen eier alt innhold og all logikk. -->
+	<Drawer ariaLabel="Importstatus" dataFase={jobb?.fase ?? 'klar'} minimerbar bind:minimer>
+		{#snippet tittel()}
+			{#if jobb?.busy}
+				<LoaderCircleIcon class="spin" aria-hidden="true" />
+			{:else if !jobb && klare.length > 0}
+				<span class="klar-prikke" aria-hidden="true"></span>
+			{/if}
+			{#if !jobb}
+				{klare.length} {klare.length === 1 ? 'fil' : 'filer'} klare til import ·
+				{formatBytes(klarStorrelse)}
+			{:else if jobb.fase === 'venter-aar'}
+				Velg år-struktur
+			{:else if jobb.busy && jobb.fase === 'stager'}
+				{#if jobb.senderAntall > 0}
+					<!-- Kort tittel mens filene laster opp, så ETA-en ikke
+					     blir ellipset bort i den 24 rem smale draweren. -->
+					Laster opp {jobb.senderAntall} {jobb.senderAntall === 1 ? 'fil' : 'filer'}
+					{#if opplastingEta}<span class="eta">· {opplastingEta} igjen</span>{/if}
+				{:else}
+					Stager bilder — {jobb.stagetAntall}/{jobb.filer.length} staget
 				{/if}
-				<span class="tittel">
-					{#if !jobb}
-						{klare.length} {klare.length === 1 ? 'fil' : 'filer'} klare til import ·
-						{formatBytes(klarStorrelse)}
-					{:else if jobb.fase === 'venter-aar'}
-						Velg år-struktur
-					{:else if jobb.busy && jobb.fase === 'stager'}
-						{#if jobb.senderAntall > 0}
-							<!-- Kort tittel mens filene laster opp, så ETA-en ikke
-							     blir ellipset bort i den 24 rem smale draweren. -->
-							Laster opp {jobb.senderAntall} {jobb.senderAntall === 1 ? 'fil' : 'filer'}
-							{#if opplastingEta}
-								<span class="eta">· {opplastingEta} igjen</span>
-							{/if}
-						{:else}
-							Stager bilder — {jobb.stagetAntall}/{jobb.filer.length} staget
-						{/if}
-					{:else if jobb.busy}
-						Importerer «{jobb.prosjektnavn}»
-						{#if jobb.aktivFil}
-							<span class="aktiv-fil">· {jobb.aktivFil}</span>
-						{/if}
-					{:else if jobb.feil}
-						Import feilet
-					{:else}
-						Import ferdig
-					{/if}
-				</span>
-				<div class="knapper">
-					<!-- Opplastingsinnstillinger: antall samtidige filer.
-					     Draweren sitter nederst — popover åpner oppover. -->
-					<Popover>
-						<PopoverTrigger
-							aria-label="Opplastingsinnstillinger"
-							onclick={(event) => event.stopPropagation()}
-						>
-							<Settings2Icon aria-hidden="true" />
-						</PopoverTrigger>
-						<PopoverContent side="top" align="end" class="innstillinger-panel">
-							<h2>Opplastingsinnstillinger</h2>
-							<p class="innstillinger-hint">
-								Antall filer som lastes opp samtidig.
-								{#if jobb?.busy && jobb.fase === 'stager'}
-									Endringen gjelder fra neste import.
-								{/if}
-							</p>
-							<div class="samtidig-valg" role="radiogroup" aria-label="Antall samtidige opplastinger">
-								{#each Array.from({ length: MAKS_SAMTIDIG - MIN_SAMTIDIG + 1 }, (_, i) => MIN_SAMTIDIG + i) as antall (antall)}
-									<button
-										type="button"
-										role="radio"
-										aria-checked={antall === hentSamtidige()}
-										onclick={() => settSamtidige(antall)}
-									>
-										{antall}
-									</button>
-								{/each}
-							</div>
-						</PopoverContent>
-					</Popover>
-					{#if (!jobb || !jobb.busy) && !jobb?.feil}
-						<button type="button" aria-label="Lukk importstatus" onclick={avsluttImportJobb}>
-							<XIcon aria-hidden="true" />
-						</button>
-					{/if}
-					<button
-						type="button"
-						aria-label={minimer ? 'Vis importstatus' : 'Minimer importstatus'}
-						onclick={() => (minimer = !minimer)}
+			{:else if jobb.busy}
+				Importerer «{jobb.prosjektnavn}»
+				{#if jobb.aktivFil}<span class="aktiv-fil">· {jobb.aktivFil}</span>{/if}
+			{:else if jobb.feil}
+				Import feilet
+			{:else}
+				Import ferdig
+			{/if}
+		{/snippet}
+		{#snippet verktoy()}
+			<div class="knapper">
+				<!-- Opplastingsinnstillinger: antall samtidige filer.
+				     Draweren sitter nederst — popover åpner oppover. -->
+				<Popover>
+					<PopoverTrigger
+						aria-label="Opplastingsinnstillinger"
+						onclick={(event) => event.stopPropagation()}
 					>
-						{#if minimer}
-							<ChevronUpIcon aria-hidden="true" />
-						{:else}
-							<ChevronDownIcon aria-hidden="true" />
-						{/if}
+						<Settings2Icon aria-hidden="true" />
+					</PopoverTrigger>
+					<PopoverContent side="top" align="end" class="innstillinger-panel">
+						<h2>Opplastingsinnstillinger</h2>
+						<p class="innstillinger-hint">
+							Antall filer som lastes opp samtidig.
+							{#if jobb?.busy && jobb.fase === 'stager'}
+								Endringen gjelder fra neste import.
+							{/if}
+						</p>
+						<div class="samtidig-valg" role="radiogroup" aria-label="Antall samtidige opplastinger">
+							{#each Array.from({ length: MAKS_SAMTIDIG - MIN_SAMTIDIG + 1 }, (_, i) => MIN_SAMTIDIG + i) as antall (antall)}
+								<button
+									type="button"
+									role="radio"
+									aria-checked={antall === hentSamtidige()}
+									onclick={() => settSamtidige(antall)}
+								>
+									{antall}
+								</button>
+							{/each}
+						</div>
+					</PopoverContent>
+				</Popover>
+				{#if (!jobb || !jobb.busy) && !jobb?.feil}
+					<button type="button" aria-label="Lukk importstatus" onclick={avsluttImportJobb}>
+						<XIcon aria-hidden="true" />
 					</button>
-				</div>
+				{/if}
 			</div>
-
+		{/snippet}
+		{#snippet under()}
 			{#if !minimer && !jobb && klare.length > 0}
 				<div class="statusfelt">
 					<p class="klar-hint">
@@ -402,73 +386,26 @@
 					{/if}
 				</div>
 			{/if}
-		</header>
-
-		{#if !minimer}
-			<div class="kropp">
-				{@render innhold()}
-			</div>
-		{/if}
-	</aside>
+		{/snippet}
+		{@render innhold()}
+	</Drawer>
 {/if}
 
 <style>
-	.drawer {
-		position: fixed;
-		inset-block-end: 1rem;
-		inset-inline-end: 1rem;
-		z-index: 40;
-		width: min(24rem, calc(100vw - 2rem));
-		max-height: 75vh;
-		display: flex;
-		flex-direction: column;
-		background: var(--ui-background);
-		border: 1px solid var(--ui-border);
-		border-radius: var(--ui-radius);
-		box-shadow: var(--ui-shadow, 0 4px 16px rgba(0, 0, 0, 0.25));
-		overflow: hidden;
-	}
-
-	.hode {
-		position: sticky;
-		inset-block-start: 0;
-		flex: none;
-		padding: 0.5rem 0.75rem;
-		border-block-end: 1px solid var(--ui-border);
-		background: var(--ui-background);
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-
-	.hode-rad {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-
-	.hode :global(svg.spin) {
+	:global(svg.spin) {
 		width: 0.9rem;
 		height: 0.9rem;
 		animation: roter 1.2s linear infinite;
 		flex: none;
 	}
 
-	.tittel {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.tittel :global(.aktiv-fil) {
+	:global(.aktiv-fil) {
 		font-weight: 400;
 		opacity: 0.7;
 	}
 
 	/* Tidsestimat i topplinja: tabular-sifre så ikke tallet «hopper». */
-	.tittel :global(.eta) {
+	:global(.eta) {
 		font-weight: 400;
 		opacity: 0.7;
 		font-variant-numeric: tabular-nums;
@@ -587,15 +524,14 @@
 		height: 0.9rem;
 	}
 
-	.kropp {
+	/* Kroppen eies av Drawer-primitiven (data-slot='drawer-kropp') —
+	   app-justeringer må globalt. */
+	:global([data-slot='drawer-kropp']) {
 		padding: 0.75rem;
-		display: flex;
-		flex-direction: column;
 		gap: 0.6rem;
-		overflow-y: auto;
 	}
 
-	.kropp :global([data-slot='status-liste']) {
+	:global([data-slot='drawer-kropp']) :global([data-slot='status-liste']) {
 		font-size: 0.8rem;
 	}
 

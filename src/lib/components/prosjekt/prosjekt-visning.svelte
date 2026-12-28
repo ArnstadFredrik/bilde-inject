@@ -9,12 +9,12 @@
 		DialogContent,
 		DialogTitle
 	} from '@ui-sdk/svelte/dialog';
-	import { Rating, RatingItem } from '@ui-sdk/svelte/rating';
+
 	import AvvisKnapp from '#lib/components/prosjekt/avvis-knapp.svelte';
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
-	import { Filterbar as FilterBar } from '@arnstadfredrik/bilde-ui';
+	import { BildeRating, Breadcrumbs, Filterbar as FilterBar } from '@arnstadfredrik/bilde-ui';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
 	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';
@@ -434,13 +434,13 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <header class="prosjekt-header">
-	<nav class="breadcrumb" aria-label="Sti">
-		<a href="/prosjekter">Prosjekter</a>
-		<span class="skille" aria-hidden="true">/</span>
-		<span>{ar}</span>
-		<span class="skille" aria-hidden="true">/</span>
-		<span aria-current="page">{navn}</span>
-	</nav>
+	<Breadcrumbs
+		sti={[
+			{ tekst: 'Prosjekter', href: '/prosjekter' },
+			{ tekst: String(ar) },
+			{ tekst: navn, aktiv: true }
+		]}
+	/>
 	<div class="tittel-rad">
 		<h1>{navn}</h1>
 		<MetaSynkKnapp ar={String(ar)} navn={navn} />
@@ -554,17 +554,11 @@
 					{#if image.rating === -1}
 						<span class="avvis-merke"><CircleXIcon aria-hidden="true" /> Avvist</span>
 					{:else}
-						<Rating
-							value={image.rating}
-							deselectable
-							aria-label={`Gi ${image.file} stjerner`}
-							onValueChange={(value) => void persist(image, value ?? 0, image.tags)}
-							getValueLabel={(value) => `${value} av 5 stjerner`}
-						>
-							<RatingItem>
-								<StarIcon aria-hidden="true" />
-							</RatingItem>
-						</Rating>
+						<BildeRating
+							verdi={image.rating}
+							ariaLabel={`Gi ${image.file} stjerner`}
+							onVelg={(verdi) => void persist(image, verdi, image.tags)}
+						/>
 					{/if}
 					{#if image.flag}
 						<span class="flagg-merke" title="Valgt (plukkflagg)"><FlagIcon aria-hidden="true" /> Valgt</span>
@@ -606,17 +600,12 @@
 
 					<div class="felt">
 						<span class="felt-leder" id="rating-leder">Vurdering</span>
-						<Rating
-							aria-label="Vurdering"
-							value={current.rating}
-							deselectable
-							onValueChange={(value) => void persist(current, value ?? 0, current.tags)}
-						>
-							<RatingItem>
-								<StarIcon aria-hidden="true" />
-							</RatingItem>
-							</Rating>
-							<span class="hint snarvei-hint">Stjerner, piltaster eller 0–5 på tastaturet</span>
+						<BildeRating
+							ariaLabel="Vurdering"
+							verdi={current.rating}
+							onVelg={(verdi) => void persist(current, verdi, current.tags)}
+						/>
+						<span class="hint snarvei-hint">Stjerner, piltaster eller 0–5 på tastaturet</span>
 							</div>
 
 					<div class="felt">
@@ -716,34 +705,6 @@
 		max-width: 72rem;
 		margin-inline: auto;
 		margin-block-end: 1rem;
-	}
-
-	.breadcrumb {
-		display: flex;
-		gap: 0.4rem;
-		align-items: center;
-		font-size: 0.85rem;
-		opacity: 0.75;
-		margin-block-end: 0.35rem;
-	}
-
-	.breadcrumb a {
-		color: inherit;
-		text-decoration: underline;
-		text-decoration-color: var(--ui-border);
-	}
-
-	.breadcrumb a:hover {
-		color: var(--ui-foreground);
-	}
-
-	.breadcrumb [aria-current='page'] {
-		font-weight: 600;
-		color: var(--ui-foreground);
-	}
-
-	.breadcrumb .skille {
-		opacity: 0.5;
 	}
 
 	.tittel-rad {
