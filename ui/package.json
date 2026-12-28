@@ -1,10 +1,9 @@
 {
 	"name": "@arnstadfredrik/bilde-ui",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Felles presentasjonskomponenter for bilde-inject og fuji-transfer",
 	"type": "module",
 	"license": "MIT",
-	"private": true,
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/ArnstadFredrik/bilde-inject"
