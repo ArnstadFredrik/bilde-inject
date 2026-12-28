@@ -58,8 +58,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
+          # Skriver .npmrc med @arnstadfredrik→npm.pkg.github.com og
+          # NODE_AUTH_TOKEN — npm leser IKKE env-en alene (ENEEDAUTH).
+          registry-url: https://npm.pkg.github.com
+          scope: '@arnstadfredrik'
       - run: npm ci
       - run: npm run build:ui
-      - run: npm publish -w ui --access restricted --registry https://npm.pkg.github.com
+      - run: npm publish -w ui --access restricted
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
