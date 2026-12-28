@@ -1,8 +1,9 @@
 # AGENTS.md — Bilde Inject
 
-SvelteKit-app (Svelte 5, TypeScript) som injiserer bildeopplastinger inn i et
-bind-mountet bildebibliotek, og lar brukeren tagge og rate bildene via
-webp-previews. Deployes med Docker (adapter-node).
+SvelteKit-app (Svelte 5 runes, TypeScript) som injiserer bildeopplastinger inn i et
+bind-mountet bildebibliotek, og lar brukeren flagge, rate og tagge bildene via
+webp-previews — med integrasjon videre til RapidRAW Web for redigering.
+Deployes med Docker (adapter-node).
 
 Les `IDEA.md`, `GOAL.md` og `PLAN.md` før du gjør endringer.
 
@@ -33,29 +34,132 @@ Bildebiblioteket mountes inn i containeren og tilhører brukeren. Koden i
 
 - Aldri `fs.rm`, `fs.unlink`, `rmdir` eller `rmSync` mot biblioteket.
 - Aldri overskrive: bruk alltid skrivemodus med «fail hvis finnes»
-  (`wx`-flagg / `create: true, exclusive: true`). Ved navnekollisjon får den
-  nye filen et suffiks som gjør den unik (`navn-1.jpg`, `navn-2.jpg`, …) —
-  den eksisterende filen forblir urørt.
+  (`wx`-flagg / `COPYFILE_EXCL`). Ved navnekollisjon får den nye filen et
+  suffiks som gjør den unik (`navn-1.jpg`, `navn-2.jpg`, …) — den
+  eksisterende filen forblir urørt. Dette gjelder OGSÅ import inn i
+  eksisterende prosjektmapper.
 - Aldri skrive utenfor `/<bibliotek>/<år>/<prosjekt>/` for det aktuelle
-  prosjektet.
-- Verifiser denne invarianten i tester (innhold + mtime på eksisterende filer
-  før/etter import).
+  prosjektet (unntaket under er app-eide sidecarer, se «Meta-synk»).
+- Sidecarer (`.xmp`/`.rrdata`) som tilhører et importert bilde oppdateres
+  KIRURGISK (rating/flag/tags) — aldri hele filen, aldri bildefilene.
+- Verifiser invarianten i tester OG i E2E: sha256 av et eksisterende bilde
+  før og etter en import med kolliderende filnavn — originalen skal være
+  byte-identisk, den nye skal hete `<navn>-1.jpg`.
+
+## Import-flyten
+
+Siden `/` er en REN DROPSONE (dra/lim/velg filer → `settKlareFiler`).
+Prosjektnavn, valg av eksisterende prosjekt og startknappen bor i
+**import-draweren** (`src/lib/components/import/import-drawer.svelte`),
+som er global (mountet i `+layout.svelte`) og følger filene på tvers av
+navigering.
+
+- `src/lib/client/importjobb.svelte.ts` — modul-nivå `$state`: importjobben
+  overlever navigering. Faser: stager (parallell arbeiderpool, XHR med
+  prosentfremdrift) → venter-aar (kun flerårs-bunter) → fullforer
+  (NDJSON-strøm) → ferdig. ETA på HELE jobben: glidende ~5 s fartsvindu.
+- Import inn i eksisterende prosjekt: `startImport(files, navn, maalAar)`
+  hopper år-valget og fullfører med `{modus: 'fast', aar: maalAar}`.
+- Prosjektlisten til drawerens velger: `GET /api/prosjekter` (tre-cachen).
+- Sortering i prosjektmappen (fast, delegert av Fredrik): RAW i `raw/`,
+  øvrige i `bilde/`, opprinnelige filnavn, kollisjonssuffix på duplikater.
+- Ny `FilStatus` må treffes fire steder: `STATUS_TEKST` (TS-Record),
+  `status-ikon.svelte` (uten egen gren faller den til feil-ikon),
+  `data-status`-styling i `status-liste.svelte`, og tellingen i
+  `kjorFullforing`.
+
+## Bakgrunnsprosesser og toasts
+
+Alle prosesser melder seg inn i den globale stacken
+(`src/lib/client/prosesser.svelte.ts`, modul-`$state`), men toast vises
+BARE for det som er relevant for ruten brukeren står i; alt annet samles
+bak jobb-ikonet i menylinjen (`jobber-knapp.svelte`). Feil toastes alltid.
+Prosjekt-scopede jobber (id-er `meta-synk:`/`sidecar-vakt:`/`indeks:`/
+`previews:<ar>/<navn>`) er bare aktuelle mens prosjektet er åpent.
+
+## RapidRAW Web-integrasjonen
+
+`src/lib/server/library/rapidraw.ts` + Innstillinger → RapidRAW
+(URL, MCP-token, biblioteksti slik RapidRAW ser den, f.eks. `/photos`).
+`POST /prosjekt/[ar]/[navn]/rediger` velger prosjektets **første FLAGGEDE
+bildet** (Fredrik bruker flagg før stjerner; ellers høyest ratede) og svarer
+umiddelbart med URL-en som klienten åpner — photo.select via MCP fyres som
+stille sideoppdrag og virker bare når appens server kan nå RapidRAW direkte
+(RapidRAW bak gateway/Pangolin: knappen sender brukeren dit uansett, uten
+test). Knappen vises når URL + biblioteksti er lagret; token er valgfritt.
+Token renses ved lagring/lesing (`rensToken`: anførselstegn og
+«Bearer»-prefiks fjernes — RapidRAW krever nøyaktig tegn-for-tegn).
+MCP-klienten er JSON-RPC 2.0 POST `<url>/mcp` med Bearer.
+
+## Meta-synk og sidecarer (db vinner)
+
+Rating/flag/tags bor i SQLite (`bilde`-tabellen) og synkroniseres til
+`.xmp` + `.rrdata`-sidecarer; «db vinner» betyr at håndskrevne sidecarer
+blir overskrevet ved neste synk — flagg/rating i tester MÅ settes gjennom
+appens meta-API (`POST /prosjekt/[ar]/[navn]/meta` med
+`{file, subfolder, rating, flag, tags}`), aldri ved å redigere filer på
+disken. RapidRAWs endringer trekkes inn av `sidecar-vakt.ts`
+(`bilde.sidecar_mtime_ms` er den inkrementelle pekeren).
 
 ## Konvensjoner
 
 - Norske commit-meldinger med ekte UTF-8-tegn (aldri `\\u00f8`-escapes).
-- Kvalitetsport før commit: `npm run check && npm run build`.
+- Kvalitetsport før commit: `npm run check && npm test && npm run build`.
 - Docker daemon finnes ikke på utviklingsverten: verifiser bygg lokalt med
   `npm run build` + `node build/index.js`; bildebygg verifiseres i CI
-  (GitHub Actions) ved tag.
+  (GitHub Actions) ved tag. Dev-server mot testbibliotek:
+  `LIBRARY_ROOT=<tmp> EXIFTOOL_PATH=<sti> npm run dev -- --port 52xx`.
 - Bildebiblioteket er aldri en del av repoet; bare en tom mappe mountes i
-  `docker-compose.yml`.
+  `compose.yml` (personlige overstyringer i gitignored
+  `compose.override.yml`).
+- Mobilen er førsteklasses mål: se fallgruvene under om popups, tabeller
+  og kort-ruter.
+
+## Svelte 5 / Kit 3-fallgruver
+
+- Alias er `#lib/…` (subpath-imports i package.json). Kit 3 har FJERNT
+  `$lib` i Vite (`module_removed_lib`); `svelte.config.js` avvises —
+  konfigurasjonen bor i `vite.config.ts` via `sveltekit({...})`.
+- `tsc`/svelte-check løser ikke `#lib/…` uten `paths` i `tsconfig.json`
+  (`"#lib": ["./src/lib/index.ts"], "#lib/*": ["./src/lib/*"]`).
+- Server-biblioteker (`#lib/server/…`) kan ALDRI importeres fra en
+  universal `load` (`+page.ts`) — vite-plugin-sveltekit-guard stopper
+  bygget. Bruk `+page.server.ts`; kun `import type` i `.svelte`-filer.
+- **Modul-`$state` kan ikke eksporteres og reassignes**
+  (`state_invalid_export`, byggefeil): wrap verdien i et `$state`-objekt
+  bak lese-/skrivefunksjoner (se `opplastingsinnstillinger.svelte.ts`).
+- `$effect` kjører ikke på serveren: tilstand initialisert tom og fylt i
+  `$effect` gir tom SSR. Initialiser `$state` direkte fra `data`-props og
+  demp `state_referenced_locally`-advarselen med
+  `// svelte-ignore state_referenced_locally` når et effect synkroniserer
+  ved navigering.
+- Popover/Dialog-innhold renderes i top layer: scoped CSS treffer ikke —
+  bruk `:global(...)` for slikt innhold (se import-drawer og jobber-knapp).
+- Lucide-ikon-klasser (`class="snurr"`) på komponenter får ikke med seg
+  scoped-hash: stylen med `:global(.klasse)`. `class:`-direktivet virker
+  heller ikke på komponenter — bruk betinget klassestreng.
+- `{@const}` er avviklet i runes-mode; bruk snippets
+  (`{#snippet rad(x)} … {/snippet}` + `{@render}`) for hjelpevariabler.
 
 ## Struktur
 
 ```
-src/routes/            sider: opplasting (import), prosjekt (utvelgelse)
+src/routes/
+  +page.svelte            importsiden: REN dropsonen
+  import/                 stage + fullfor-endepunkter (NDJSON-strøm)
+  api/prosjekter/         lett prosjektliste (tre-cache) til drawer-velgeren
+  prosjekt/[ar]/[navn]/   utvalgelse: galleri, meta-endepunkt, rediger-endepunkt
+  innstillinger/          statistikk, previews, ekskludering, RapidRAW, jobber
+src/lib/client/          modul-$state-butikker: importjobb, prosesser,
+                          opplastingsinnstillinger (overlever navigering)
 src/lib/server/library/  bibliotek-IO: inject (år/prosjekt/raw|bilde),
-                        xmp (sidecar lese/skrive), preview (webp-generering)
-src/lib/components/    ui-komponenter (ui-sdk)
+                          staging (tmp, single-flight), xmp, rrdata,
+                          preview (webp), scan, settings (SQLite),
+                          bilde-indeks, jobbko (single-flight + utforNå),
+                          sidecar-vakt, tre-cache, rapidraw (MCP-klient)
+src/lib/components/
+  import/                 import-drawer (cockpitet), år-valg
+  prosjekt/              prosjektvisning, filterbar, rediger-knapp, meta-synk
+  status/                status-liste/-ikon, prosess-toasts, jobber-knapp
+  nav/                   hovedmeny (med jobb-ikon)
 ```
