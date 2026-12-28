@@ -4,8 +4,11 @@
 // tilstand (butikker, API-kall) holdes UTENFOR pakken.
 export { default as ArSGruppe } from './lib/ars-gruppe.svelte';
 export { default as Filterbar } from './lib/filterbar.svelte';
+export { default as HovedMeny, type MenyPunkt } from './lib/hoved-meny.svelte';
+export { default as StatKort } from './lib/stat-kort.svelte';
 export { default as StatusIkon } from './lib/status-ikon.svelte';
 export { default as StatusListe } from './lib/status-liste.svelte';
+export { default as AarValg } from './lib/aar-valg.svelte';
 export { STATUS_TEKST } from './lib/status-tekst';
 export { haptikk } from './lib/haptikk';
-export type { FilStatus, FilFremdrift } from './lib/typer';
+export type { FilStatus, FilFremdrift, AarModus } from './lib/typer';

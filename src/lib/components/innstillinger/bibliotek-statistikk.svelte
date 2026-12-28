@@ -10,7 +10,7 @@
 		PaginationPrevious
 	} from '@ui-sdk/svelte/pagination';
 	import { LoaderCircleIcon } from '@lucide/svelte';
-	import StatKort from '#lib/components/stat/stat-kort.svelte';
+	import { StatKort } from '@arnstadfredrik/bilde-ui';
 	import type { LibraryStats } from '#lib/server/library/stats';
 
 	/**

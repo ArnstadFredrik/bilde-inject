@@ -22,3 +22,6 @@ export interface FilFremdrift {
 	/** Prosent lastet opp (0-100) mens status er «opplaster». */
 	opplastet?: number;
 }
+
+/** År-modus ved fullføring av import: EXIF-år per fil, eller alt i ett fast år. */
+export type AarModus = 'exif' | 'fast';

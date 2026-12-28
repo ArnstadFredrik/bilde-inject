@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Input } from '@ui-sdk/svelte/input';
-	import type { AarModus } from '#lib/client/importjobb.svelte';
+	import type { AarModus } from './typer';
 
 	let {
 		aar,
