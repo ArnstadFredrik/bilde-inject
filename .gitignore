@@ -38,3 +38,7 @@ data/*
 
 # Frittstående exiftool-kopi for maskiner uten exiftool på PATH
 tools/
+
+# ui-pakkens byggutdata
+ui/dist/
+ui/.svelte-kit/
