@@ -171,6 +171,11 @@ disken. RapidRAWs endringer trekkes inn av `sidecar-vakt.ts`
   heller ikke på komponenter — bruk betinget klassestreng.
 - `{@const}` er avviklet i runes-mode; bruk snippets
   (`{#snippet rad(x)} … {/snippet}` + `{@render}`) for hjelpevariabler.
+- **Engangs-hentinger i `$effect`: bruk en VANLIG variabel som vakt, aldri
+  `$state` som effect-en selv skriver** (drawerens /api/prosjekter-henting
+  ga `effect_update_depth_exceeded`: reaktiv vakt + catch som nullstilte
+  vakten = evig løkke). Ved feil: la en tilstands­endring (modus-veksling)
+  trigge nytt forsøk.
 
 ## Struktur
 
