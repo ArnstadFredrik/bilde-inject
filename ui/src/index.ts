@@ -11,6 +11,8 @@ export { default as StatusListe } from './lib/status-liste.svelte';
 export { default as AarValg } from './lib/aar-valg.svelte';
 export { default as Kort } from './lib/kort.svelte';
 export { default as InnstillingerSkall, type Innstillingsside } from './lib/innstillinger-skall.svelte';
+export { default as Merke } from './lib/merke.svelte';
+export { default as Tomt } from './lib/tomt.svelte';
 export { default as BildeGrid } from './lib/bilde-grid.svelte';
 export { default as BildeKort } from './lib/bilde-kort.svelte';
 export { default as Breadcrumbs, type Brotebit } from './lib/breadcrumbs.svelte';

@@ -7,7 +7,7 @@
 	import { prosjektSoek } from '#lib/client/prosjektsoek.svelte';
 	import { prefetchSidecarSjekk } from '#lib/client/sidecar-prefetch';
 	import { Input } from '@ui-sdk/svelte/input';
-	import { ArSGruppe as ArsGruppe } from '@arnstadfredrik/bilde-ui';
+	import { ArSGruppe as ArsGruppe, Tomt } from '@arnstadfredrik/bilde-ui';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -127,7 +127,7 @@
 	{#if data.projects.length === 0}
 		<p>Ingen prosjekter i biblioteket ennå. <a href="/">Importer noen bilder</a>.</p>
 	{:else if filtrert.length === 0}
-		<p class="tomt" transition:fade={{ duration: 150 }}>Ingen prosjekter matcher «{sok.tekst}».</p>
+		<Tomt>Ingen prosjekter matcher «{sok.tekst}».</Tomt>
 	{:else}
 	{#each grupper as gruppe, gruppeIndex (gruppe.aar)}
 		<div class="gruppe-innpakning" in:fade={{ duration: 180 }} out:fade={{ duration: 140 }}>
@@ -243,10 +243,6 @@
 
 	.antall {
 		margin-inline-start: auto;
-		opacity: 0.7;
-	}
-
-	.tomt {
 		opacity: 0.7;
 	}
 </style>

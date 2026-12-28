@@ -14,7 +14,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
-	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar } from '@arnstadfredrik/bilde-ui';
+	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar, Merke, Tomt } from '@arnstadfredrik/bilde-ui';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
 	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';
@@ -503,12 +503,12 @@
 {#if lastefeil}
 	<p class="feil" role="alert">{lastefeil} <a href="/prosjekter">Tilbake til prosjektene</a>.</p>
 {:else if visible.length === 0 && images.length === 0}
-	<p class="tomt" role="status">
+	<Tomt rolle="status">
 		<LoaderCircleIcon class="spin" aria-hidden="true" />
 		Laster prosjektet …
-	</p>
+	</Tomt>
 {:else if visible.length === 0}
-	<p class="tomt">Ingen bilder passer filteret.</p>
+	<Tomt>Ingen bilder passer filteret.</Tomt>
 {:else}
 	<BildeGrid>
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
@@ -524,7 +524,7 @@
 				>
 					{#snippet meta()}
 						{#if image.rating === -1}
-							<span class="avvis-merke"><CircleXIcon aria-hidden="true" /> Avvist</span>
+							<Merke variant="feil" ikon={CircleXIcon}>Avvist</Merke>
 						{:else}
 							<BildeRating
 								verdi={image.rating}
@@ -533,12 +533,10 @@
 							/>
 						{/if}
 						{#if image.flag}
-							<span class="flagg-merke" title="Valgt (plukkflagg)"><FlagIcon aria-hidden="true" /> Valgt</span>
+							<Merke variant="ok" ikon={FlagIcon} title="Valgt (plukkflagg)">Valgt</Merke>
 						{/if}
 						{#if image.duplikatAv}
-							<span class="duplikat-merke" title={`Samme innhold finnes også: ${image.duplikatAv}`}>
-								<CopyIcon aria-hidden="true" /> Duplikat
-							</span>
+							<Merke variant="advarsel" ikon={CopyIcon} title={`Samme innhold finnes også: ${image.duplikatAv}`}>Duplikat</Merke>
 						{/if}
 						{#if image.tags.length > 0}
 							<span class="kort-tags">
@@ -726,20 +724,6 @@
 		opacity: 0.55;
 	}
 
-	.flagg-merke {
-		display: inline-flex;
-		gap: 0.25rem;
-		align-items: center;
-		font-size: 0.8rem;
-		color: light-dark(#15803d, #4ade80);
-		white-space: nowrap;
-	}
-
-	.flagg-merke :global(svg) {
-		width: 0.8rem;
-		height: 0.8rem;
-	}
-
 	.valg-knapper {
 		display: flex;
 		gap: 0.5rem;
@@ -797,10 +781,6 @@
 
 	.feil {
 		color: #c62828;
-	}
-
-	.tomt {
-		opacity: 0.7;
 	}
 
 	:global([data-slot='rating-item']) {
@@ -901,34 +881,6 @@
 		.stor-knapper :global(button.lukk) {
 			margin-inline-start: auto;
 		}
-	}
-
-	.avvis-merke {
-		display: inline-flex;
-		gap: 0.25rem;
-		align-items: center;
-		color: light-dark(#b91c1c, #f87171);
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-
-	.avvis-merke :global(svg) {
-		width: 0.85rem;
-		height: 0.85rem;
-	}
-
-	.duplikat-merke {
-		display: inline-flex;
-		gap: 0.25rem;
-		align-items: center;
-		color: light-dark(#b45309, #fbbf24);
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-
-	.duplikat-merke :global(svg) {
-		width: 0.85rem;
-		height: 0.85rem;
 	}
 
 	@media (max-width: 50rem) {
