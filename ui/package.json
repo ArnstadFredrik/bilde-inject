@@ -1,6 +1,6 @@
 {
 	"name": "@arnstadfredrik/bilde-ui",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Felles presentasjonskomponenter for bilde-inject og fuji-transfer",
 	"type": "module",
 	"license": "MIT",
@@ -21,7 +21,9 @@
 		},
 		"./package.json": "./package.json"
 	},
-	"files": ["dist"],
+	"files": [
+		"dist"
+	],
 	"scripts": {
 		"build": "svelte-package -i src -o dist"
 	},
