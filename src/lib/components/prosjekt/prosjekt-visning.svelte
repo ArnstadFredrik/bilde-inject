@@ -14,7 +14,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
-	import { BildeRating, Breadcrumbs, Filterbar as FilterBar } from '@arnstadfredrik/bilde-ui';
+	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar } from '@arnstadfredrik/bilde-ui';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
 	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';
@@ -510,75 +510,48 @@
 {:else if visible.length === 0}
 	<p class="tomt">Ingen bilder passer filteret.</p>
 {:else}
-	<ul class="galleri">
+	<BildeGrid>
 		{#each visible as image, index (image.subfolder + '/' + image.file)}
-			<li
-				class="kort"
-				data-avvist={image.rating === -1}
-				data-valgt={image.flag}
-				data-vis-indeks={index}
-				animate:flip={{ duration: 250 }}
-				in:fly={{ y: 12, duration: 220 }}
-			>
-				<button
-					type="button"
-					class="ramme-knapp"
-					onclick={() => apneStorvisning(index)}
-					aria-label={`Åpne ${image.file} i storvisning`}
+			<li animate:flip={{ duration: 250 }} in:fly={{ y: 12, duration: 220 }}>
+				<BildeKort
+					filnavn={image.file}
+					src={previewUrl(image)}
+					avvist={image.rating === -1}
+					valgt={image.flag}
+					rotasjon={image.rotasjon ?? 0}
+					eager={index < 12}
+					onAapne={() => apneStorvisning(index)}
 				>
-					<span class="ramme">
-						{#if previewUrl(image)}
-							<!-- De første bildene lastes først (fetchpriority), resten asynkront -->
-							<img
-								src={previewUrl(image)!}
-								alt={image.file}
-								style="transform: rotate({image.rotasjon ?? 0}deg){(image.rotasjon ?? 0) % 180 !== 0
-									? ' scale(1.415)'
-									: ''}"
-								loading={index < 12 ? 'eager' : 'lazy'}
-								fetchpriority={index < 12 ? 'high' : 'auto'}
-								onerror={(e) => {
-									// Fant ingen embedded preview heller — vis plassholder.
-									const ramme = (e.currentTarget as HTMLImageElement).closest('.ramme');
-									if (ramme) ramme.classList.add('uten-preview');
-									(e.currentTarget as HTMLImageElement).style.display = 'none';
-								}}
-							/>
+					{#snippet meta()}
+						{#if image.rating === -1}
+							<span class="avvis-merke"><CircleXIcon aria-hidden="true" /> Avvist</span>
 						{:else}
-							<span class="ingen-preview" aria-hidden="true">Ingen preview</span>
+							<BildeRating
+								verdi={image.rating}
+								ariaLabel={`Gi ${image.file} stjerner`}
+								onVelg={(verdi) => void persist(image, verdi, image.tags)}
+							/>
 						{/if}
-					</span>
-					<span class="kort-filnavn">{image.file}</span>
-				</button>
-				<div class="kort-meta">
-					{#if image.rating === -1}
-						<span class="avvis-merke"><CircleXIcon aria-hidden="true" /> Avvist</span>
-					{:else}
-						<BildeRating
-							verdi={image.rating}
-							ariaLabel={`Gi ${image.file} stjerner`}
-							onVelg={(verdi) => void persist(image, verdi, image.tags)}
-						/>
-					{/if}
-					{#if image.flag}
-						<span class="flagg-merke" title="Valgt (plukkflagg)"><FlagIcon aria-hidden="true" /> Valgt</span>
-					{/if}
-					{#if image.duplikatAv}
-						<span class="duplikat-merke" title={`Samme innhold finnes også: ${image.duplikatAv}`}>
-							<CopyIcon aria-hidden="true" /> Duplikat
-						</span>
-					{/if}
-					{#if image.tags.length > 0}
-						<span class="kort-tags">
-							{#each image.tags as tag (tag)}
-								<span class="tag-chip statisk">{tag}</span>
-							{/each}
-						</span>
-					{/if}
-				</div>
+						{#if image.flag}
+							<span class="flagg-merke" title="Valgt (plukkflagg)"><FlagIcon aria-hidden="true" /> Valgt</span>
+						{/if}
+						{#if image.duplikatAv}
+							<span class="duplikat-merke" title={`Samme innhold finnes også: ${image.duplikatAv}`}>
+								<CopyIcon aria-hidden="true" /> Duplikat
+							</span>
+						{/if}
+						{#if image.tags.length > 0}
+							<span class="kort-tags">
+								{#each image.tags as tag (tag)}
+									<span class="tag-chip statisk">{tag}</span>
+								{/each}
+							</span>
+						{/if}
+					{/snippet}
+				</BildeKort>
 			</li>
 		{/each}
-	</ul>
+	</BildeGrid>
 {/if}
 
 <Dialog bind:open={viewerOpen}>
@@ -749,16 +722,8 @@
 		color: light-dark(#b91c1c, #f87171);
 	}
 
-	.kort[data-avvist='true'] {
+	:global([data-slot='bilde-kort'][data-avvist='true']) {
 		opacity: 0.55;
-	}
-
-	.kort[data-avvist='true'] .ramme {
-		outline: 2px solid light-dark(#b91c1c, #f87171);
-	}
-
-	.kort[data-valgt='true'] .ramme {
-		outline: 2px solid light-dark(#15803d, #4ade80);
 	}
 
 	.flagg-merke {
@@ -823,125 +788,6 @@
 		padding: 0;
 	}
 
-	.galleri {
-		list-style: none;
-		margin-inline: auto;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
-		gap: 1rem;
-		/* Grid-et er en sentrert blokk — ikke strukket kant-til-kant */
-		max-width: 72rem;
-		justify-content: center;
-	}
-
-	.kort {
-		min-width: 0;
-	}
-
-	/* Mobil/touch: større fliser (færre kolonner) og litt tettere rutenett */
-	@media (hover: none) and (pointer: coarse), (max-width: 40rem) {
-		.galleri {
-			grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
-			gap: 0.75rem;
-		}
-
-		.kort :global(.kort-filnavn) {
-			display: none;
-		}
-	}
-
-	@media (hover: none) and (pointer: coarse) and (max-width: 34rem) {
-		.galleri {
-			grid-template-columns: repeat(2, 1fr);
-		}
-	}
-
-	.kort {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-		padding: 0.5rem;
-		border: 1px solid rgba(127, 127, 127, 0.3);
-		border-radius: 0.5rem;
-	}
-
-	.kort:hover {
-		border-color: currentcolor;
-	}
-
-	.ramme-knapp {
-		display: block;
-		padding: 0;
-		border: none;
-		background: none;
-		color: inherit;
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-		width: 100%;
-	}
-
-	.kort-meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.375rem;
-		align-items: center;
-		/* Reservert rad: kort uten stjerner får samme høyde som ratede */
-		min-height: 1.35rem;
-	}
-
-	.ramme {
-		display: block;
-		aspect-ratio: 4 / 3;
-		overflow: hidden;
-		border-radius: 0.25rem;
-		background: rgba(127, 127, 127, 0.12);
-	}
-
-	.ramme img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
-	}
-
-	.ingen-preview {
-		display: grid;
-		place-items: center;
-		width: 100%;
-		height: 100%;
-		opacity: 0.6;
-		font-size: 0.85rem;
-	}
-
-	/* Plassholder når embedded preview også feilet (img skjules av onerror);
-	   klassen settes fra JS, derfor :global-wrapper for scoping */
-	:global(.ramme.uten-preview)::after {
-		content: 'Ingen preview';
-		display: grid;
-		place-items: center;
-		width: 100%;
-		height: 100%;
-		opacity: 0.6;
-		font-size: 0.85rem;
-	}
-
-	.kort-meta :global([data-slot='rating-item'] svg) {
-		width: 1rem;
-		height: 1rem;
-	}
-
-	.kort-meta :global([data-slot='rating']) {
-		min-height: 1.35rem;
-	}
-
-	.kort-filnavn {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 0.85rem;
-	}
 
 	.kort-tags {
 		display: flex;
