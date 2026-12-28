@@ -5,6 +5,7 @@
 		CircleXIcon,
 		ClockIcon,
 		CloudUploadIcon,
+		CopyIcon,
 		FileIcon,
 		LoaderCircleIcon
 	} from '@lucide/svelte';
@@ -22,6 +23,8 @@
 		<LoaderCircleIcon class="spin" />
 	{:else if fremdrift.status === 'staget'}
 		<CloudUploadIcon />
+	{:else if fremdrift.status === 'duplikat'}
+		<CopyIcon />
 	{:else if fremdrift.status === 'ferdig'}
 		<CircleCheckIcon />
 	{:else if fremdrift.status === 'hoppet-over'}

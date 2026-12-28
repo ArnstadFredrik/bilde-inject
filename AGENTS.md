@@ -85,6 +85,15 @@ navigering.
 - Prosjektlisten til drawerens velger: `GET /api/prosjekter` (tre-cachen).
 - Sortering i prosjektmappen (fast, delegert av Fredrik): RAW i `raw/`,
   øvrige i `bilde/`, opprinnelige filnavn, kollisjonssuffix på duplikater.
+- **Duplikatdeteksjon:** SHA-256 av HELE filinnholdet (`hash.ts`) per bilde.
+  Staging svarer `duplikat: "<år>/<prosjekt>" | null` (varsel i draweren før
+  start); fullføringen avviser duplikater uten å skrive (hendelse
+  `duplikat`, gul statusrad); `POST /api/import/fil` svarer
+  `{ok, duplikat: true, duplikatAv}` UTEN å importere. Hash lagres i
+  `bilde.hash` (indeksert) umiddelbart etter lagring — eksisterende
+  bibliotek backfylles av indeks-jobben. Samme innhold to ganger i én
+  bunke avvises som «samme import». Redigerte kopier har ny hash og
+  importeres normalt.
 - Ny `FilStatus` må treffes fire steder: `STATUS_TEKST` (TS-Record),
   `status-ikon.svelte` (uten egen gren faller den til feil-ikon),
   `data-status`-styling i `status-liste.svelte`, og tellingen i

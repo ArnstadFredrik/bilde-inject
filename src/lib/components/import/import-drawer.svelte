@@ -266,6 +266,13 @@
 						>{jobb.resultat.aar}/{jobb.resultat.prosjekt}</a
 					>
 				</p>
+				{#if jobb.resultat.duplikater.length > 0}
+					<p class="resultat">
+						{jobb.resultat.duplikater.length}
+						{jobb.resultat.duplikater.length === 1 ? 'duplikat ble ikke lastet opp' : 'duplikater ble ikke lastet opp'}
+						— {jobb.resultat.duplikater.map((d) => `${d.name} (finnes i ${d.finnesAllerede})`).join(' · ')}
+					</p>
+				{/if}
 			{/if}
 		{/if}
 	{/snippet}

@@ -25,12 +25,14 @@ type StreamEvent =
 	| { type: 'xmp'; fil: string }
 	| { type: 'preview'; fil: string; ok: boolean; aarsak?: string }
 	| { type: 'hoppet-over'; fil: string; aarsak: string }
+	| { type: 'duplikat'; fil: string; finnesAllerede: string }
 	| { type: 'ferdig'; fil: string; aar: number; prosjekt: string }
 	| { type: 'feil'; fil?: string; aarsak: string }
 	| {
 			type: 'fullfort';
 			lagretAntall: number;
 			hoppetOver: Array<{ name: string; reason: string }>;
+			duplikater: Array<{ name: string; finnesAllerede: string }>;
 			previewHoppetOver: Array<{ image: string; reason: string }>;
 	  };
 
@@ -90,13 +92,17 @@ export const POST: RequestHandler = async ({ request }) => {
 			try {
 				send({ type: 'start', total: staged.length });
 				const hoppetOver: Array<{ name: string; reason: string }> = [];
-				const previewHoppetOver: Array<{ image: string; reason: string }> = [];
+					const duplikater: Array<{ name: string; finnesAllerede: string }> = [];
+					const previewHoppetOver: Array<{ image: string; reason: string }> = [];
 				let lagret = 0;
 
 				for (const [indeks, fil] of staged.entries()) {
 					const filTid = Date.now();
 					try {
-						const result = await inject([{ name: fil.name, path: fil.path }], prosjektNavn, {
+						const result = await inject(
+						[{ name: fil.name, path: fil.path, ...(fil.hash ? { hash: fil.hash } : {}) }],
+						prosjektNavn,
+						{
 							root: libraryRoot(),
 							onEvent: (event) => {
 								if (event.type === 'leser') {
@@ -114,6 +120,17 @@ export const POST: RequestHandler = async ({ request }) => {
 										fil: event.fil,
 										lagretSom: event.lagretSom,
 										mappe: event.mappe
+									});
+								} else if (event.type === 'duplikat') {
+									duplikater.push({ name: event.fil, finnesAllerede: event.finnesAllerede });
+									debugLog(`fullfor: duplikat avvist`, {
+										fil: event.fil,
+										finnesAllerede: event.finnesAllerede
+									});
+									send({
+										type: 'duplikat',
+										fil: event.fil,
+										finnesAllerede: event.finnesAllerede
 									});
 								} else if (event.type === 'hoppet-over') {
 									hoppetOver.push({ name: event.fil, reason: event.aarsak });
@@ -165,7 +182,7 @@ export const POST: RequestHandler = async ({ request }) => {
 				}
 
 				debugLog(`fullfor: fullført`, { lagret, hoppetOver: hoppetOver.length });
-				send({ type: 'fullfort', lagretAntall: lagret, hoppetOver, previewHoppetOver });
+				send({ type: 'fullfort', lagretAntall: lagret, hoppetOver, duplikater, previewHoppetOver });
 				// Strukturen endret seg: oppdater tre, statistikk og bilde-indeks
 				// i bakgrunnen (jobbko, single-flight).
 				treUgyldig();

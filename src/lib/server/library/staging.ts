@@ -2,6 +2,7 @@ import path from 'node:path';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dateTaken } from './exiftool';
+import { finnesHashBeskrivelse, sha256Fil } from './hash';
 import { classify, sanitizeFilename } from './paths';
 import type { IncomingFilePath } from './inject';
 
@@ -11,6 +12,10 @@ export interface StageFileInfo {
 	kind: 'raw' | 'bilde';
 	/** EXIF-år lest ved staging, eller null. */
 	aar: number | null;
+	/** SHA-256 av filinnholdet (duplikatdeteksjon). */
+	hash: string;
+	/** Hvor innholdet finnes fra før, hvis det er et duplikat ('' = nytt bilde). */
+	duplikat: string;
 }
 
 export interface StagedJob {
@@ -125,19 +130,31 @@ export async function stageFil(
 	} catch {
 		aar = null;
 	}
-	const info: StageFileInfo & { filnavn: string } = { navn, kind: mappe, aar, filnavn };
+	// Innholdsbasert duplikatdeteksjon: hash lagres i jobb-metadata og kan
+	// gjenbrukes av fullføringen; treff i biblioteket varsles allerede NÅ,
+	// før importen er startet (draweren viser «Duplikat — finnes i …»).
+	let hash = '';
+	let duplikat = '';
+	try {
+		hash = await sha256Fil(target);
+		duplikat = finnesHashBeskrivelse(hash);
+	} catch {
+		// Hash-feil skal ikke blokkere opplastingen — fullføringen hash-er på nytt.
+	}
+	const info: StageFileInfo & { filnavn: string } = { navn, kind: mappe, aar, hash, duplikat, filnavn };
 	job.filer.set(navn, info);
 	return info;
 }
 
-/** Stagede filer klar for fullføring, som IncomingFilePath for inject(). */
-export function hentStagedeFiler(id: string): Array<IncomingFilePath & { aar: number | null }> {
+/** Stagede filer klar for fullføring, som IncomingFilePath for inject(). Hash-ene gjenbrukes. */
+export function hentStagedeFiler(id: string): Array<IncomingFilePath & { aar: number | null; hash?: string }> {
 	const job = finnJobb(id);
 	if (!job) throw new Error('Finner ikke staging-jobben');
 	return [...job.filer.values()].map((f) => ({
 		name: f.navn,
 		path: path.join(job.dir, f.filnavn),
-		aar: f.aar
+		aar: f.aar,
+		...(f.hash ? { hash: f.hash } : {})
 	}));
 }
 

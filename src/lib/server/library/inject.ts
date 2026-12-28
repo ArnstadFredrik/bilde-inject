@@ -3,17 +3,22 @@ import { constants as fsConstants } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dateTaken } from './exiftool';
+import { finnesHashBeskrivelse, registrerHash, sha256Fil } from './hash';
 import { classify, sanitizeFilename, sanitizeProjectName } from './paths';
 
 export interface IncomingFileBuffer {
 	name: string;
 	data: Buffer;
+	/** Valgfri forhåndsberegnet SHA-256 (duplikatdeteksjon); beregnes ellers her. */
+	hash?: string;
 }
 
 /** Allerede skrevet til disk (f.eks. strømmet fra opplastingen) — kopieres til staging. */
 export interface IncomingFilePath {
 	name: string;
 	path: string;
+	/** Valgfri forhåndsberegnet SHA-256 (duplikatdeteksjon); beregnes ellers her. */
+	hash?: string;
 }
 
 export type IncomingFile = IncomingFileBuffer | IncomingFilePath;
@@ -36,6 +41,7 @@ export interface InjectOptions {
 export type InjectEvent =
 	| { type: 'leser'; fil: string; kind: 'raw' | 'bilde' }
 	| { type: 'lagret'; fil: string; lagretSom: string; mappe: 'raw' | 'bilde' }
+	| { type: 'duplikat'; fil: string; finnesAllerede: string }
 	| { type: 'hoppet-over'; fil: string; aarsak: string };
 
 export interface InjectResult {
@@ -45,6 +51,8 @@ export interface InjectResult {
 	projectDir: string;
 	stored: StoredFile[];
 	skipped: Array<{ name: string; reason: string }>;
+	/** Innholdsduplikater som ble avvist (ikke skrevet) med hvor de finnes fra før. */
+	duplicates: Array<{ name: string; finnesAllerede: string }>;
 }
 
 const MAX_COLLISION_RETRIES = 10_000;
@@ -78,9 +86,13 @@ export async function inject(
 	);
 	if (accepted.length === 0) return emptyResult(name, opts, skipped);
 
+	const duplicates: InjectResult['duplicates'] = [];
 	const staging = await mkdtemp(path.join(tmpdir(), 'bilde-inject-'));
 	try {
-		const staged: Array<{ original: string; path: string; kind: 'raw' | 'image'; date: Date | null }> = [];
+		const staged: Array<{ original: string; path: string; kind: 'raw' | 'image'; date: Date | null; hash: string }> = [];
+		// Hasher sett i DENNE importen — samme innhold to ganger i én bunke er
+		// også et duplikat (den første vinner, resten avvises).
+		const sett = new Set<string>();
 		for (const [index, { file, kind }] of accepted.entries()) {
 			onEvent?.({ type: 'leser', fil: file.name, kind: kind === 'raw' ? 'raw' : 'bilde' });
 			const stagedPath = path.join(staging, `${index}-${sanitizeFilename(file.name) || 'bilde'}`);
@@ -89,6 +101,21 @@ export async function inject(
 			} else {
 				await writeFile(stagedPath, file.data, { flag: 'wx' });
 			}
+			// Innholdsbasert duplikatdeteksjon: finnes dette innholdet fra før
+			// (i biblioteket eller tidligere i samme bunke), skrives det IKKE.
+			const hash = file.hash ?? (await sha256Fil(stagedPath));
+			if (sett.has(hash)) {
+				duplicates.push({ name: file.name, finnesAllerede: 'samme import' });
+				onEvent?.({ type: 'duplikat', fil: file.name, finnesAllerede: 'samme import' });
+				continue;
+			}
+			const finnesAllerede = finnesHashBeskrivelse(hash);
+			if (finnesAllerede) {
+				duplicates.push({ name: file.name, finnesAllerede });
+				onEvent?.({ type: 'duplikat', fil: file.name, finnesAllerede });
+				continue;
+			}
+			sett.add(hash);
 			let date: Date | null = null;
 			if (opts.aarOverride === undefined) {
 				try {
@@ -97,7 +124,20 @@ export async function inject(
 					date = null;
 				}
 			}
-			staged.push({ original: file.name, path: stagedPath, kind, date });
+			staged.push({ original: file.name, path: stagedPath, kind, date, hash });
+		}
+
+		// Alt duplikater? Da skrives ingenting — heller ikke prosjektmapper.
+		if (staged.length === 0) {
+			return {
+				year: (opts.now ?? (() => new Date()))().getFullYear(),
+				yearSource: 'fallback',
+				projectName: name,
+				projectDir: '',
+				stored: [],
+				skipped,
+				duplicates
+			};
 		}
 
 		const year =
@@ -112,9 +152,12 @@ export async function inject(
 			const subfolder = file.kind === 'raw' ? 'raw' : 'bilde';
 			const target = await copyUnique(file.path, path.join(projectDir, subfolder), file.original);
 			stored.push({ original: file.original, stored: target, subfolder });
+			// Hash registreres umiddelbart, så et ny-import-forsøk av samme
+			// innhold fanges opp selv om indeks-jobben ikke har rukket ennå.
+			registrerHash(`${year}/${name}`, subfolder, target, file.hash);
 			onEvent?.({ type: 'lagret', fil: file.original, lagretSom: target, mappe: subfolder });
 		}
-		return { year, yearSource, projectName: name, projectDir, stored, skipped };
+		return { year, yearSource, projectName: name, projectDir, stored, skipped, duplicates };
 	} finally {
 		await rm(staging, { recursive: true, force: true });
 	}
@@ -122,7 +165,7 @@ export async function inject(
 
 function emptyResult(name: string, opts: InjectOptions, skipped: InjectResult['skipped']): InjectResult {
 	const year = (opts.now ?? (() => new Date()))().getFullYear();
-	return { year, yearSource: 'fallback', projectName: name, projectDir: '', stored: [], skipped };
+	return { year, yearSource: 'fallback', projectName: name, projectDir: '', stored: [], skipped, duplicates: [] };
 }
 
 function pickYear(dates: Array<Date | null>, now: () => Date): number {

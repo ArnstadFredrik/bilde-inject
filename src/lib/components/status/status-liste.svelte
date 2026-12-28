@@ -104,6 +104,20 @@
 		background: light-dark(rgba(22, 163, 74, 0.05), rgba(22, 163, 74, 0.1));
 	}
 
+	/* Duplikat: gult varsel — bildet finnes i biblioteket fra før og er IKKE
+	   lastet opp. Ikke en feil. */
+	.liste li[data-status='duplikat'] {
+		background: light-dark(rgba(217, 119, 6, 0.08), rgba(217, 119, 6, 0.14));
+	}
+
+	.liste li[data-status='duplikat'] :global(.ikon) {
+		color: light-dark(#b45309, #fbbf24);
+	}
+
+	.liste :global([data-slot='status'][data-status='duplikat']) {
+		color: light-dark(#b45309, #fbbf24);
+	}
+
 	.liste li[data-status='ferdig'] {
 		background: light-dark(rgba(22, 163, 74, 0.08), rgba(22, 163, 74, 0.15));
 	}

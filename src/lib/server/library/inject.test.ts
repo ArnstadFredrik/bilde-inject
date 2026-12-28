@@ -1,17 +1,25 @@
 import { mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { exiftool } from './exiftool';
+import { dbInstans } from './settings';
 import { inject, type IncomingFile, type InjectEvent } from './inject';
 
 let library: string;
 let work: string;
+let fargeTeller = 0;
 
 beforeAll(async () => {
 	library = await mkdtemp(path.join(tmpdir(), 'bibliotek-'));
 	work = await mkdtemp(path.join(tmpdir(), 'inject-test-'));
+});
+
+beforeEach(() => {
+	// Hash-registreringen deler db på tvers av testene — tøm bilde-tabellen
+	// slik at hver test starter uten kjente innhold.
+	dbInstans().exec('DELETE FROM bilde');
 });
 
 afterAll(async () => {
@@ -19,10 +27,13 @@ afterAll(async () => {
 	await rm(work, { recursive: true, force: true });
 });
 
+/** Unik JPEG per kall (duplikatdeteksjonen hash-er innholdet). Fargehoppet
+ * er stort (×37) fordi DCT-kvantisering kan gi identiske JPEG-er for
+ * fargeforskjeller på bare ±1. */
 async function plainJpeg(): Promise<Buffer> {
-	return sharp({
-		create: { width: 64, height: 48, channels: 3, background: { r: 120, g: 60, b: 200 } }
-	})
+	fargeTeller += 1;
+	const farge = { r: (100 + fargeTeller * 37) % 256, g: 60, b: 200 };
+	return sharp({ create: { width: 64, height: 48, channels: 3, background: farge } })
 		.jpeg()
 		.toBuffer();
 }
@@ -166,6 +177,58 @@ describe('inject', () => {
 		]);
 		expect(result.stored).toHaveLength(1);
 		expect(result.stored[0].stored).toBe('gyldig.jpg');
+	});
+});
+
+describe('inject — duplikatdeteksjon', () => {
+	it('avviser samme innhold i et nytt inject-kall, og skriver ingenting', async () => {
+		const innhold = await plainJpeg();
+		const første = await inject([{ name: 'original.jpg', data: innhold }], 'Duplikat-test', {
+			root: library,
+			now: () => new Date('2024-01-01T00:00:00Z')
+		});
+		expect(første.duplicates).toEqual([]);
+
+		const andre = await inject([{ name: 'annet-navn.jpg', data: innhold }], 'Duplikat-test', {
+			root: library,
+			now: () => new Date('2024-01-02T00:00:00Z')
+		});
+		expect(andre.stored).toEqual([]);
+		expect(andre.duplicates).toHaveLength(1);
+		expect(andre.duplicates[0].name).toBe('annet-navn.jpg');
+		expect(andre.duplicates[0].finnesAllerede).toContain('2024/Duplikat-test');
+		// Prosjektmappen skal ikke ha fått noen ny fil
+		await expect(
+			readFile(path.join(første.projectDir, 'bilde', 'annet-navn.jpg'))
+		).rejects.toThrow();
+	});
+
+	it('avviser samme innhold to ganger i ÉN bunke («samme import»)', async () => {
+		const innhold = await plainJpeg();
+		const result = await inject(
+			[
+				{ name: 'en.jpg', data: innhold },
+				{ name: 'to.jpg', data: Buffer.from(innhold) } // samme innhold, annet navn
+			],
+			'Samme-bunke',
+			{ root: library }
+		);
+		expect(result.stored).toHaveLength(1);
+		expect(result.stored[0].stored).toBe('en.jpg');
+		expect(result.duplicates).toEqual([{ name: 'to.jpg', finnesAllerede: 'samme import' }]);
+	});
+
+	it('gir duplikat-hendelse på onEvent', async () => {
+		const innhold = await plainJpeg();
+		const events: InjectEvent[] = [];
+		await inject([{ name: 'x.jpg', data: innhold }], 'Hendelse-dup', { root: library });
+		await inject([{ name: 'y.jpg', data: innhold }], 'Hendelse-dup', {
+			root: library,
+			onEvent: (event) => events.push(event)
+		});
+		const dup = events.find((e) => e.type === 'duplikat');
+		expect(dup?.type === 'duplikat' && dup.fil).toBe('y.jpg');
+		expect(dup?.type === 'duplikat' && dup.finnesAllerede).toContain('Hendelse-dup');
 	});
 });
 

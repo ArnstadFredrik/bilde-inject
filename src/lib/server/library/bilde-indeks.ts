@@ -7,6 +7,7 @@ import { erSidecarFil } from './scan';
 import type { LibraryImage } from './scan';
 import { lesRrdata, readRrdata, skrivRrdata } from './rrdata';
 import { dbInstans, erEkskludert, hentEkskluderMatchere, initDb } from './settings';
+import { sha256Fil } from './hash';
 import { jobbLogg, registrerJobb, planlegg } from './jobbko';
 import { lagreSidecarMtime } from './sidecar-vakt';
 import { readSidecar, sammeMeta, writeSidecar } from './xmp';
@@ -260,6 +261,12 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 	}
 
 	const fingeravtrykk = await prosjektFingeravtrykk(root, ar, navn);
+
+	// Backfill: rader uten hash får SHA-256 nå (duplikatdeteksjon for
+	// biblioteket som eksisterte før hash-kolonnen). Kjører i indeks-jobben,
+	// som allerede er bakgrunn — koster ikke fremdriften noe.
+	await backfillHashes(key);
+
 	db.prepare(
 		'INSERT INTO indeks (prosjekt, fingeravtrykk, tid) VALUES (?, ?, ?) ON CONFLICT(prosjekt) DO UPDATE SET fingeravtrykk = excluded.fingeravtrykk, tid = excluded.tid'
 	).run(key, fingeravtrykk, Date.now());
@@ -267,6 +274,31 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 }
 
 // --------------------------------------------------------------- jobbkø
+
+/**
+ * Fyller hash for prosjektets indeks-rader som mangler den (bibliotek fra
+ * før hash-kolonnen). Hash-feil på enkeltfiler ignoreres — neste indeks-
+ * gjennomgang prøver igjen.
+ */
+async function backfillHashes(prosjektNokkel: string): Promise<void> {
+	const db = dbInstans();
+	const mangler = db
+		.prepare('SELECT subfolder, fil FROM bilde WHERE prosjekt = ? AND hash IS NULL')
+		.all(prosjektNokkel) as Array<{ subfolder: string; fil: string }>;
+	if (mangler.length === 0) return;
+	const root = libraryRoot();
+	const [ar, ...navnDeler] = prosjektNokkel.split('/');
+	const pDir = prosjektDir(root, Number(ar), navnDeler.join('/'));
+	const oppdater = db.prepare('UPDATE bilde SET hash = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?');
+	for (const rad of mangler) {
+		try {
+			const hash = await sha256Fil(path.join(pDir, rad.subfolder, rad.fil));
+			oppdater.run(hash, prosjektNokkel, rad.subfolder, rad.fil);
+		} catch {
+			// fil borte/ulesbar — står uhashet til neste runde
+		}
+	}
+}
 
 /** Indekserer alle prosjekter i treet sekvensielt (oppstart / etter import). */
 async function indekserAlle(): Promise<void> {

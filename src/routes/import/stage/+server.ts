@@ -31,7 +31,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			aar: info.aar,
 			ms: Date.now() - startTid
 		});
-		return json({ ok: true, navn: info.navn, kind: info.kind, aar: info.aar });
+		return json({ ok: true, navn: info.navn, kind: info.kind, aar: info.aar, duplikat: info.duplikat || null });
 	} catch (e) {
 		feilLog(`stage: feilet for ${navn} (jobb ${jobId})`, e);
 		error(400, (e as Error).message);

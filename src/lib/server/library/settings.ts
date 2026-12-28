@@ -44,6 +44,13 @@ export function dbInstans(): DatabaseSync {
 		} catch {
 			// Kolonnen finnes fra før.
 		}
+		// … og før hash (duplikatdeteksjon — SHA-256 av filinnholdet).
+		try {
+			db.exec('ALTER TABLE bilde ADD COLUMN hash TEXT');
+			db.exec('CREATE INDEX IF NOT EXISTS bilde_hash ON bilde(hash)');
+		} catch {
+			// Kolonnen finnes fra før.
+		}
 		db.exec(`CREATE TABLE IF NOT EXISTS indeks (
 			prosjekt TEXT PRIMARY KEY,
 			fingeravtrykk TEXT NOT NULL,

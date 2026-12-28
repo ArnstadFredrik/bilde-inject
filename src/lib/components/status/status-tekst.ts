@@ -11,5 +11,6 @@ export const STATUS_TEKST: Record<FilStatus, string> = {
 	preview: 'Lager preview',
 	ferdig: 'Ferdig',
 	feilet: 'Feilet',
-	'hoppet-over': 'Hoppet over'
+	'hoppet-over': 'Hoppet over',
+	duplikat: 'Duplikat'
 };

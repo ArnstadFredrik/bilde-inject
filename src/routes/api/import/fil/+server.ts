@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { libraryRoot } from '#lib/server/library/config';
 import { inject } from '#lib/server/library/inject';
+import { sha256Fil } from '#lib/server/library/hash';
 import { sanitizeProjectName } from '#lib/server/library/paths';
 import { writeSidecar } from '#lib/server/library/xmp';
 import { generatePreview } from '#lib/server/library/preview';
@@ -49,11 +50,28 @@ export const POST: RequestHandler = async ({ request }) => {
 		const stagingPath = path.join(staging, sanitizeFilename(fil.name));
 		await writeFile(stagingPath, Buffer.from(await fil.arrayBuffer()), { flag: 'wx' });
 
+		// Innholdsbasert duplikatdeteksjon: hash sendes inn i inject(), som
+		// avviser kjente innhold uten å skrive — og registrerer nye hash-er.
+		let hash: string | undefined;
+		try {
+			hash = await sha256Fil(stagingPath);
+		} catch {
+			hash = undefined; // avvises da av injeksjonens egen beregning
+		}
+
 		const result = await inject(
-			[{ name: fil.name, path: stagingPath }],
+			[{ name: fil.name, path: stagingPath, ...(hash ? { hash } : {}) }],
 			prosjekt,
 			{ root: libraryRoot(), aarOverride }
 		);
+
+		// Duplikat: ikke en feil — klienten trenger beskjed om at filen IKKE
+		// ble lastet opp, og hvor den finnes fra før.
+		if (result.duplicates.length > 0) {
+			const dup = result.duplicates[0];
+			debugLog(`api/import/fil: duplikat avvist`, { fil: fil.name, finnesAllerede: dup.finnesAllerede });
+			return json({ ok: true, duplikat: true, duplikatAv: dup.finnesAllerede, fil: fil.name });
+		}
 
 		if (result.stored.length === 0) {
 			const aarsak = result.skipped[0]?.reason ?? 'ikke et støttet bildeformat';
@@ -87,10 +105,12 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		return json({
 			ok: true,
+			duplikat: false,
 			aar: result.year,
 			prosjekt: result.projectName,
 			lagretSom: stored.stored,
 			mappe: stored.subfolder,
+			hash: hash ?? null,
 			preview
 		});
 	} catch (e) {

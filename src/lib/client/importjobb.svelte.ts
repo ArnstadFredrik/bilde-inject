@@ -11,7 +11,8 @@ export type FilStatus =
 	| 'preview'
 	| 'ferdig'
 	| 'feilet'
-	| 'hoppet-over';
+	| 'hoppet-over'
+	| 'duplikat';
 
 export type JobbFase = 'stager' | 'venter-aar' | 'fullforer' | 'ferdig';
 
@@ -29,6 +30,7 @@ export interface ImportResultat {
 	prosjekt: string;
 	lagretAntall: number;
 	hoppetOver: Array<{ name: string; reason: string }>;
+	duplikater: Array<{ name: string; finnesAllerede: string }>;
 	previewHoppetOver: Array<{ image: string; reason: string }>;
 }
 
@@ -278,12 +280,15 @@ async function kjorStaging(files: File[], prosjektnavn: string, filnavn: string[
 			if (status < 200 || status >= 300) {
 				throw new Error(feilTekst(status, bodyTekst));
 			}
-			const info = JSON.parse(bodyTekst) as { aar: number | null };
+			const info = JSON.parse(bodyTekst) as { aar: number | null; duplikat?: string | null };
 			stagedOk += 1;
 			jobb.stagetAntall += 1;
+			// Duplikat kjent allerede ved opplasting: varsles i køen med en
+			// gang — fullføringen avviser den siden (serveren har siste ord).
+			const duplikat = info.duplikat || '';
 			jobb.fremdrift[file.name] = {
-				status: 'staget',
-				detalj: String(info.aar ?? 'ukjent år')
+				status: duplikat ? 'duplikat' : 'staget',
+				detalj: duplikat ? `finnes i ${duplikat}` : String(info.aar ?? 'ukjent år')
 			};
 			if (info.aar !== null && !jobb.aarFunnet.includes(info.aar)) {
 				jobb.aarFunnet = [...jobb.aarFunnet, info.aar].sort((a, b) => a - b);
@@ -363,7 +368,13 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 		// tell bare første gang. «staget» er opplasting ferdig, ikke en
 		// import-sluttstatus — den skal ikke blokkere første telling.
 		const varAlleredeSlutt =
-			forrige && !AKTIV.has(forrige.status) && forrige.status !== 'kø' && forrige.status !== 'staget';
+			forrige &&
+			!AKTIV.has(forrige.status) &&
+			forrige.status !== 'kø' &&
+			forrige.status !== 'staget' &&
+			// stage-duplikat er ikke en slutstatus — fullføringens duplikat-
+			// hendelse er det, og den skal telle én gang (deretter «ferdig»).
+			forrige.status !== 'duplikat';
 		jobb.fremdrift[fil] = { status, detalj: detalj ?? forrige?.detalj };
 		if (!varAlleredeSlutt && !AKTIV.has(status) && status !== 'kø') jobb.ferdige += 1;
 	};
@@ -412,6 +423,9 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 			case 'hoppet-over':
 				oppdater(event.fil, 'hoppet-over', event.aarsak);
 				break;
+			case 'duplikat':
+				oppdater(event.fil, 'duplikat', `finnes i ${event.finnesAllerede}`);
+				break;
 			case 'feil':
 				if (event.fil) oppdater(event.fil, 'feilet', event.aarsak);
 				else jobb.feil = event.aarsak;
@@ -426,6 +440,7 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 						prosjekt: event.prosjekt,
 						lagretAntall: 0,
 						hoppetOver: [],
+						duplikater: [],
 						previewHoppetOver: []
 					};
 				}
@@ -435,6 +450,7 @@ async function kjorFullforing(valg: { modus: AarModus; aar?: number }): Promise<
 				if (jobb.resultat) {
 					jobb.resultat.lagretAntall = event.lagretAntall;
 					jobb.resultat.hoppetOver = event.hoppetOver;
+					jobb.resultat.duplikater = event.duplikater ?? [];
 					jobb.resultat.previewHoppetOver = event.previewHoppetOver;
 				}
 				break;
