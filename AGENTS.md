@@ -138,6 +138,14 @@ disken. RapidRAWs endringer trekkes inn av `sidecar-vakt.ts`
 - **Maskin-API-kontrakten dokumenteres i `docs/api.md`** (og lenkes fra
   README): endringer i `/api/*`-endepunktene MÅ oppdateres der —
   fuji-transfer bygger mot den filen.
+- **Felles ui-pakke (`ui/` → `@arnstadfredrik/bilde-ui`)**: presentasjons-
+  komponenter som skal være like i bilde-inject og fuji-transfer bor i
+  `ui/src/lib/` (props + callbacks, aldri app-eid tilstand) og
+  konsumeres via `@arnstadfredrik/bilde-ui`. Endrer du en komponent der:
+  bygg med `npm run build:ui` (kjøres automatisk i precheck/pretest/
+  prebuild), bump versjonen i `ui/package.json`, og tag en release —
+  release.yml publiserer pakken til GitHub Packages. fuji-transfer
+  installerer den med NPM_TOKEN (read:packages).
 - Kvalitetsport før commit: `npm run check && npm test && npm run build`.
 - Docker daemon finnes ikke på utviklingsverten: verifiser bygg lokalt med
   `npm run build` + `node build/index.js`; bildebygg verifiseres i CI
