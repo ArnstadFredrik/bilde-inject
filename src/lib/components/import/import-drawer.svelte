@@ -38,7 +38,6 @@
 	let prosjektnavn = $state('');
 	let valgtProsjekt = $state('');
 	let prosjektliste = $state<EksisterendeProsjekt[]>([]);
-	let listerProsjekter = $state(false);
 
 	/** Prosjektene gruppert etter år, nyeste år først. */
 	const aarGrupper = $derived.by(() => {
@@ -54,16 +53,21 @@
 	});
 
 	// Hent prosjektlisten fra tre-cachen første gang brukeren trenger den.
+	// Vakten er en VANLIG variabel (ikke $state): effect-en leser og skriver
+	// den selv, og reaktiv vakt her gir effect_update_depth_exceeded /
+	// evig fetch-løkke når /api/prosjekter feiler (kjenner igjen, endre
+	// modus frem og tilbake for å prøve på nytt).
+	let prosjektHentet = false;
 	$effect(() => {
-		if (importModus !== 'eksisterende' || prosjektliste.length > 0 || listerProsjekter) return;
-		listerProsjekter = true;
+		if (importModus !== 'eksisterende' || prosjektHentet) return;
+		prosjektHentet = true;
 		void fetch('/api/prosjekter')
 			.then((r) => r.json())
 			.then((data: { projects?: EksisterendeProsjekt[] }) => {
 				prosjektliste = data.projects ?? [];
 			})
 			.catch(() => {
-				listerProsjekter = false;
+				prosjektHentet = false;
 			});
 	});
 
