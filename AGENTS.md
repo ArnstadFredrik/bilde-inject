@@ -27,6 +27,28 @@ side-spesifikke UI-blokker inline i en rute når det lar seg gjenbruke —
 trekk det ut som komponent som komponerer ui-sdk-deler, med navngitte
 kontroller (aria-label/label-del) og scoped stiler i komponenten.
 
+## Layout og stil
+
+- Fundamentet er ui-sdk `web.css` + `src/app.css`: semantiske
+  fargevariabler (`--ui-background`, `--ui-border`, `--ui-primary`, …)
+  og `light-dark()` for lys/mørk — **aldri rå hex-farger eller egne
+  media queries for tema**. `--ui-radius: 0.5rem` og systemfonten i
+  `:root` er hele app-identiteten.
+- Side-rammeverket i `+layout.svelte`: sticky header, og **`main` er
+  46rem bred, sentrert** — alt innhold forholder seg til denne bredden;
+  `body { overflow-x: clip }` holder viewporten i ro.
+- Mellomrom: bruk `.stack` (kolonne, 1rem gap) og `.row` (flex-wrap,
+  0.75rem gap) fra `app.css` før ny layout-CSS skrives.
+- Stiler bor scoped i komponenten; ui-sdk-deler styres via
+  `[data-slot='…']`-selektorer. Popover/Dialog/Drawer-renderes i top
+  layer og krever `:global(...)` (samme for lucide-ikon-klasser).
+- Faste lag: drawer/toast `position: fixed` i høyre kant (fullbredde på
+  mobil); galleri-grid `repeat(auto-fill, minmax(min(13rem, 100%), 1fr))`
+  med hardt 2-kolonne-fallback; header `z-index: 10`.
+- Touch: `@media (hover: none) and (pointer: coarse)` skjuler
+  tastatursnarveier. Mobilen er førsteklasses mål — test gjerne med
+  CDP-device-emulering før UI-commit.
+
 ## Sikkerhetsinvariant (høyeste prioritet)
 
 Bildebiblioteket mountes inn i containeren og tilhører brukeren. Koden i
