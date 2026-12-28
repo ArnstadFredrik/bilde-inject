@@ -37,6 +37,10 @@ export interface LibraryStats {
 	largestPreviewBytes: number;
 	/** Totalt antall bilder som mangler preview. */
 	missingPreviews: number;
+	/** Bilder i registeret uten SHA-256 (duplikatsikring ikke dekket). */
+	bilderUtenHash: number;
+	/** Totalt antall bilder i registeret (hash-dekning: total − utenHash). */
+	bilderTotalt: number;
 	/** Rating-fordeling på tvers av biblioteket. */
 	ratings: Array<{ rating: number; count: number }>;
 }
@@ -78,7 +82,17 @@ export async function libraryStats(root: string): Promise<LibraryStats> {
 
 	totals.largest = await largestPreviewSize(root, sortedYears);
 
+	// Hash-dekning (duplikatsikring) fra bilde-registeret — fyles av
+	// inject ved import og bilde-hash-jobben ved backfill.
+	const { dbInstans } = await import('./settings');
+	const db = dbInstans();
+	const antall = db
+		.prepare('SELECT COUNT(*) AS totalt, SUM(CASE WHEN hash IS NULL THEN 1 ELSE 0 END) AS utenHash FROM bilde')
+		.get() as { totalt: number; utenHash: number | null };
+
 	return {
+		bilderUtenHash: antall.utenHash ?? 0,
+		bilderTotalt: antall.totalt,
 		years,
 		totalRaw: totals.raw,
 		totalBilde: totals.bilde,

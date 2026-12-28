@@ -147,6 +147,18 @@
 		/>
 	</dl>
 
+	<p class="hash-dekning" data-ferdig={stats.bilderUtenHash === 0}>
+		{#if stats.bilderTotalt === 0}
+			Bildehash: ingen bilder i registeret ennå.
+		{:else if stats.bilderUtenHash === 0}
+			✓ Bildehash: alle {stats.bilderTotalt} bilder er hashet — duplikatsikringen dekker hele biblioteket.
+		{:else}
+			Bildehash: {stats.bilderUtenHash} av {stats.bilderTotalt} bilder mangler hash —
+			duplikatsikringen dekker ikke dem ennå. «Hasher bilder»-jobben (Innstillinger → Jobber)
+			fyller dem i bakgrunnen; kjør den på nytt om de står lenge.
+		{/if}
+	</p>
+
 	<!-- Widget 2: prosjekttabellen med filter -->
 	{#if stats.years.length === 0}
 		<p>Biblioteket er tomt. <a href="/">Importer noen bilder</a> for å se statistikk.</p>
@@ -279,6 +291,19 @@
 	.oppdateres {
 		opacity: 0.55;
 		transition: opacity 0.3s ease;
+	}
+
+	.hash-dekning {
+		margin: 0.75rem 0 0;
+		padding: 0.55rem 0.75rem;
+		border: 1px solid var(--ui-border);
+		border-radius: 0.5rem;
+		background: light-dark(rgba(217, 119, 6, 0.07), rgba(217, 119, 6, 0.12));
+		font-size: 0.85rem;
+	}
+
+	.hash-dekning[data-ferdig='true'] {
+		background: light-dark(rgba(22, 163, 74, 0.07), rgba(22, 163, 74, 0.12));
 	}
 
 	.totallinje {

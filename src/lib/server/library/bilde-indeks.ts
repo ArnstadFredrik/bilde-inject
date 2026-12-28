@@ -273,6 +273,55 @@ export async function indekserProsjekt(root: string, ar: number, navn: string): 
 	return visteNokler.size;
 }
 
+/**
+ * Hasher ALLE bilder i registeret som mangler hash — på tvers av prosjekter.
+ * Egen jobb (ikke bare per prosjekt) fordi indekserAlle hopper over
+ * allerede indekserte prosjekter: et bibliotek som eksisterte før
+ * hash-kolonnen ville aldri blitt backfylt ellers. Rapporterer fremdrift
+ * i jobb-loggen, og ugyldiggjør statistikken til slutt så dekningsraden
+ * på Innstillinger → Statistikk oppdaterer seg.
+ */
+async function hasheAlle(): Promise<void> {
+	const db = dbInstans();
+	const mangler = db
+		.prepare('SELECT prosjekt, subfolder, fil FROM bilde WHERE hash IS NULL')
+		.all() as Array<{ prosjekt: string; subfolder: string; fil: string }>;
+	if (mangler.length === 0) {
+		const totalt = (db.prepare('SELECT COUNT(*) AS n FROM bilde').get() as { n: number }).n;
+		jobbLogg('bilde-hash', `alle ${totalt} bilder er allerede hashet`);
+		return;
+	}
+	jobbLogg('bilde-hash', `${mangler.length} bilder mangler hash — starter`);
+	const root = libraryRoot();
+	const oppdater = db.prepare('UPDATE bilde SET hash = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?');
+	let ok = 0;
+	let feilet = 0;
+	for (const [indeks, rad] of mangler.entries()) {
+		const [ar, ...navnDeler] = rad.prosjekt.split('/');
+		const pDir = prosjektDir(root, Number(ar), navnDeler.join('/'));
+		try {
+			const hash = await sha256Fil(path.join(pDir, rad.subfolder, rad.fil));
+			oppdater.run(hash, rad.prosjekt, rad.subfolder, rad.fil);
+			ok += 1;
+		} catch {
+			feilet += 1; // fil borte/ulesbar — står uhashet til neste runde
+		}
+		if ((indeks + 1) % 250 === 0) {
+			jobbLogg('bilde-hash', `${ok} av ${mangler.length} hashet`);
+		}
+	}
+	jobbLogg(
+		'bilde-hash',
+		`ferdig: ${ok} bilder hashet` +
+			(feilet > 0 ? `, ${feilet} kunne ikke leses (prøves igjen ved neste kjøring)` : '')
+	);
+	// Dekningen (X av Y) lever i statistikken — beregn på nytt.
+	const { statistikkUgyldig } = await import('./stats-cache');
+	statistikkUgyldig(0);
+}
+
+registrerJobb('bilde-hash', hasheAlle);
+
 // --------------------------------------------------------------- jobbkø
 
 /**
@@ -341,6 +390,9 @@ async function indekserAlle(): Promise<void> {
 		`${prosjekter.length - hoppetOver} prosjekter indeksert` +
 			(hoppetOver > 0 ? `, ${hoppetOver} allerede indeksert (hoppet over)` : '')
 	);
+	// Hash-dekningen fylles av den egne bilde-hash-jobben — planlegg den
+	// rett etter indekseringen (idempotent: hopper raskt over ferdige).
+	planlegg('bilde-hash', 2_000);
 }
 
 registrerJobb('bilde-indeks', indekserAlle);

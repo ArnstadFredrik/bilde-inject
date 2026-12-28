@@ -96,6 +96,7 @@ export function visningsnavn(navn: string): string {
 	if (navn === 'prosjekt-tre') return 'Oppdaterer prosjektstruktur';
 	if (navn === 'statistikk') return 'Beregner statistikk';
 	if (navn === 'bilde-indeks') return 'Indekserer biblioteket';
+	if (navn === 'bilde-hash') return 'Hasher bilder (duplikatsikring)';
 	if (navn === 'xmp-skriv') return 'Skriver sidecarer';
 	if (navn === 'meta-synk') return 'Synkroniserer sidecarer';
 	if (navn === 'tre-sjekk') return 'Sjekker prosjektstruktur';

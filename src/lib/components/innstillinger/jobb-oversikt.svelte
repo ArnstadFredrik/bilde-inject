@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { LoaderCircleIcon } from '@lucide/svelte';
+	import { LoaderCircleIcon, PlayIcon } from '@lucide/svelte';
 	import type { JobbStatus } from '#lib/server/library/jobbko';
 	import { visningsnavn } from '#lib/client/prosesser.svelte';
 
@@ -55,6 +55,26 @@
 		return new Date(tid).toLocaleTimeString('nb-NO');
 	}
 
+	let starter = $state<string | null>(null);
+
+	/** Kjør en fast jobb nå (f.eks. bilde-hash etter oppgradering). */
+	async function kjoerNaa(navn: string): Promise<void> {
+		if (starter !== null) return;
+		starter = navn;
+		try {
+			await fetch('/api/jobbko/kjor', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ navn })
+			});
+			await hent();
+		} catch {
+			// pollingen tar opp statusen uansett
+		} finally {
+			starter = null;
+		}
+	}
+
 	/** Faste jobber — tjenesteeide, uten per-prosjekt-suffiks. */
 	const faste = $derived(oversikt.jobber.filter((j) => !j.navn.includes(':')));
 
@@ -64,6 +84,7 @@
 		'prosjekt-tre': 'Ved behov (strukturendringer)',
 		'tre-sjekk': 'Ved behov (når treet er gammelt nok)',
 		'bilde-indeks': 'Ved behov (nye/endrede filer)',
+		'bilde-hash': 'Etter indeksering + «Kjør»-knappen',
 		'xmp-skriv': 'Ved behov (utsettelser fra appen)',
 		'meta-synk': 'Ved oppstart + ved behov',
 		'sidecar-vakt': 'Hvert 60. sekund'
@@ -113,6 +134,19 @@
 					{/if}
 					{statusTekst(job)}
 				</span>
+				<button
+					class="kjor"
+					onclick={() => kjoerNaa(job.navn)}
+					disabled={starter !== null || job.status === 'kjoerer'}
+					title="Kjør jobben nå"
+				>
+					{#if starter === job.navn}
+						<LoaderCircleIcon class="snurr" aria-hidden="true" />
+					{:else}
+						<PlayIcon aria-hidden="true" />
+					{/if}
+					Kjør
+				</button>
 			</li>
 		{:else}
 			<li class="tom">Ingen faste jobber registrert ennå.</li>
@@ -215,6 +249,29 @@
 		opacity: 0.6;
 		flex: 1;
 		min-width: 8rem;
+	}
+
+	.kjor {
+		display: inline-flex;
+		gap: 0.3rem;
+		align-items: center;
+		font-size: 0.75rem;
+		padding: 0.25rem 0.6rem;
+		border: 1px solid var(--ui-border);
+		border-radius: 0.375rem;
+		background: var(--ui-card);
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.kjor:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	.kjor :global(svg) {
+		width: 0.8rem;
+		height: 0.8rem;
 	}
 
 	.status {
