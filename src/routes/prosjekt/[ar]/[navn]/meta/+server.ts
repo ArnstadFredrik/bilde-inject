@@ -1,13 +1,15 @@
 import { error, json } from '@sveltejs/kit';
 import { libraryRoot } from '#lib/server/library/config';
 import { resolveInsideProject, resolveProjectDir } from '#lib/server/library/project-access';
-import { oppdaterBildeMeta, settRotasjon } from '#lib/server/library/bilde-indeks';
+import { oppdaterBildeMeta, settRotasjon, finnBildeMedHash } from '#lib/server/library/bilde-indeks';
 import { statistikkUgyldig } from '#lib/server/library/stats-cache';
 import type { RequestHandler } from './$types';
 
 interface MetaBody {
+	/** Enten file+subfolder ELLER hash (bildet finnes i prosjektet fra før). */
 	file?: unknown;
 	subfolder?: unknown;
+	hash?: unknown;
 	rating?: unknown;
 	tags?: unknown;
 	flag?: unknown;
@@ -28,9 +30,22 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const body = (await request.json().catch(() => null)) as MetaBody | null;
 	if (!body) error(400, 'Forventet JSON');
 
-	const { file, subfolder } = body;
-	if (typeof file !== 'string' || typeof subfolder !== 'string') {
-		error(400, 'file og subfolder må være tekst');
+	const { file, subfolder, hash } = body;
+	// Hash-variant (billig): finn bildet i prosjektet via innholds-hash —
+	// ingen 30+ MB-opplasting for å flagge/rate et bilde som allerede er
+	// på serveren. File/subfolder-varianten beholdes for bakoverkompat.
+	if (typeof hash === 'string' && file === undefined) {
+		if (!/^[0-9a-f]{64}$/.test(hash)) {
+			error(400, 'Ugyldig hash-format (forventet 64 hex-tegn)');
+		}
+		const funnet = finnBildeMedHash(Number(params.ar), String(params.navn), hash);
+		if (!funnet) {
+			error(404, 'Ingen fil i prosjektet har denne hash-en');
+		}
+		void subfolder;
+	}
+	else if (typeof file !== 'string' || typeof subfolder !== 'string') {
+		error(400, 'enten hash, eller file og subfolder må være satt');
 	}
 	const rating = body.rating;
 	if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < -1 || rating > 5) {
@@ -57,9 +72,22 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		error(400, 'rotasjon må være 0, 90, 180 eller 270');
 	}
 
+	let subfolderNa = subfolder;
+	let fileNa = file;
+	if (typeof hash === 'string' && hash && file === undefined) {
+		const funnet = finnBildeMedHash(Number(params.ar), String(params.navn), hash);
+		if (!funnet) {
+			error(404, 'Ingen fil i prosjektet har denne hash-en');
+		}
+		subfolderNa = funnet.subfolder;
+		fileNa = funnet.fil;
+	}
+	if (typeof fileNa !== 'string' || typeof subfolderNa !== 'string') {
+		error(400, 'enten hash, eller file og subfolder må være satt');
+	}
 	let imagePath: string;
 	try {
-		imagePath = resolveInsideProject(projectDir, subfolder, file);
+		imagePath = resolveInsideProject(projectDir, subfolderNa, fileNa);
 	} catch (e) {
 		error(400, (e as Error).message);
 	}
@@ -72,8 +100,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		const resultat = oppdaterBildeMeta(
 			Number(params.ar),
 			String(params.navn),
-			subfolder,
-			file,
+			subfolderNa,
+			fileNa,
 			{ rating, flag, tags: tags as string[] },
 			endretTid as number | undefined
 		);
@@ -85,8 +113,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			settRotasjon(
 				Number(params.ar),
 				String(params.navn),
-				subfolder,
-				file,
+				subfolderNa,
+				fileNa,
 				rotasjon as number
 			);
 		}
@@ -95,5 +123,5 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	} catch (e) {
 		error(400, (e as Error).message);
 	}
-	return json({ ok: true, file, subfolder, rating, flag, tags, rotasjon: rotasjon ?? null });
+	return json({ ok: true, file: fileNa, subfolder: subfolderNa, rating, flag, tags, rotasjon: rotasjon ?? null });
 };

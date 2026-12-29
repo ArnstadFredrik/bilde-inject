@@ -43,6 +43,8 @@ export interface IndeksRad extends LibraryImage {
 	rotasjon: number;
 	/** Når meta sist ble endret gjennom appen / maskin-API (siste-vinner). */
 	meta_endret_ms: number;
+	/** Innholds-hash (SHA-256) — maskin-API kan oppdatere meta via hash. */
+	hash: string | null;
 }
 
 // ---------------------------------------------------------------- lesing
@@ -50,7 +52,7 @@ export interface IndeksRad extends LibraryImage {
 export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 	const rader = dbInstans()
 		.prepare(
-			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon, meta_endret_ms
+			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon, meta_endret_ms, hash
 			 FROM bilde WHERE prosjekt = ?
 			 ORDER BY raw DESC, subfolder ASC, fil COLLATE NOCASE ASC`
 		)
@@ -65,6 +67,7 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 		tags: string;
 		rotasjon: number;
 		meta_endret_ms: number;
+		hash: string | null;
 	}>;
 	return rader.map((rad) => ({
 		file: rad.fil,
@@ -76,7 +79,8 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 		tags: JSON.parse(rad.tags) as string[],
 		rotasjon: rad.rotasjon,
 		mtime_ms: rad.mtime_ms,
-		meta_endret_ms: rad.meta_endret_ms
+		meta_endret_ms: rad.meta_endret_ms,
+		hash: rad.hash
 	}));
 }
 
@@ -648,6 +652,22 @@ export function planleggProsjektMetaSynk(ar: number | string, navn: string, fors
  */
 /** Setter visningsrotasjonen direkte (0/90/180/270) — maskin-API
  * (fuji-transfer sender rotasjon med meta). Gir usann nyhet hvis lik. */
+/** Finn subfolder/fil for en innholds-hash i ett prosjekt (maskin-API:
+ * meta-oppdatering via hash uten bilde-opplasting). */
+export function finnBildeMedHash(
+	ar: number,
+	navn: string,
+	hash: string
+): { subfolder: string; fil: string } | null {
+	initDb();
+	const rad = dbInstans()
+		.prepare(
+			'SELECT subfolder, fil FROM bilde WHERE prosjekt = ? AND hash = ?'
+		)
+		.get(nokkel(ar, navn), hash) as { subfolder: string; fil: string } | undefined;
+	return rad ?? null;
+}
+
 export function settRotasjon(
 	ar: number,
 	navn: string,
