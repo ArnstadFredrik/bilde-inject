@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ChartColumnIcon, CopyIcon, FilterIcon, ImageIcon, ListIcon, WandSparklesIcon } from '@lucide/svelte';
+	import {
+		ChartColumnIcon,
+		CodeXmlIcon,
+		CopyIcon,
+		FilterIcon,
+		ImageIcon,
+		ListIcon,
+		WandSparklesIcon
+	} from '@lucide/svelte';
 	import { InnstillingerSkall, type Innstillingsside } from '@arnstadfredrik/bilde-ui';
 	import { APP_VERSJON } from '#lib/versjon';
 	import type { Snippet } from 'svelte';
@@ -13,7 +21,8 @@
 		{ nokkel: 'ekskludering', tekst: 'Ekskludering', ikon: FilterIcon, href: '/innstillinger/ekskludering' },
 		{ nokkel: 'duplikater', tekst: 'Duplikater', ikon: CopyIcon, href: '/innstillinger/duplikater' },
 		{ nokkel: 'rapidraw', tekst: 'RapidRAW', ikon: WandSparklesIcon, href: '/innstillinger/rapidraw' },
-		{ nokkel: 'jobber', tekst: 'Jobber', ikon: ListIcon, href: '/innstillinger/jobber' }
+		{ nokkel: 'jobber', tekst: 'Jobber', ikon: ListIcon, href: '/innstillinger/jobber' },
+		{ nokkel: 'apidok', tekst: 'API', ikon: CodeXmlIcon, href: '/innstillinger/apidok' }
 	];
 
 	const aktivNokkel = $derived(
