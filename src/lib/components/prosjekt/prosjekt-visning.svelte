@@ -552,7 +552,7 @@
 	</BildeGrid>
 {/if}
 
-<Dialog bind:open={viewerOpen}>
+<Dialog bind:open={viewerOpen} closeOnOutsidePress={false}>
 	<DialogBackdrop />
 	<DialogContent initialFocus="content" class="storvisning">
 		{#if current}
