@@ -64,6 +64,16 @@ jobs:
           scope: '@arnstadfredrik'
       - run: npm ci
       - run: npm run build:ui
-      - run: npm publish -w ui --access restricted
+      - id: versjon
+        run: echo "versjon=$(node -p "require('./ui/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Publiser (hopper over allerede publiserte versjoner)
+        run: |
+          VERSJON="${{ steps.versjon.outputs.versjon }}"
+          FINNES=$(npm view @arnstadfredrik/bilde-ui@"$VERSJON" version 2>/dev/null || true)
+          if [ "$FINNES" = "$VERSJON" ]; then
+            echo "ui $VERSJON er allerede publisert — hopper over (unngår E409)"
+            exit 0
+          fi
+          npm publish -w ui --access restricted
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
