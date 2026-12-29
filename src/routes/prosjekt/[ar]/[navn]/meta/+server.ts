@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { libraryRoot } from '#lib/server/library/config';
 import { resolveInsideProject, resolveProjectDir } from '#lib/server/library/project-access';
-import { oppdaterBildeMeta } from '#lib/server/library/bilde-indeks';
+import { oppdaterBildeMeta, settRotasjon } from '#lib/server/library/bilde-indeks';
 import { statistikkUgyldig } from '#lib/server/library/stats-cache';
 import type { RequestHandler } from './$types';
 
@@ -11,6 +11,7 @@ interface MetaBody {
 	rating?: unknown;
 	tags?: unknown;
 	flag?: unknown;
+	rotasjon?: unknown;
 }
 
 /** Oppdaterer rating, flagg og tags for ett bilde via sidecaren (xmp.ts). */
@@ -38,6 +39,14 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		error(400, 'Tags må være en liste av tekster');
 	}
 	const flag = body.flag === true;
+	// Valgfri visningsrotasjon (fuji-transfer sender sin sesjonsrotasjon)
+	const rotasjon = body.rotasjon;
+	if (
+		rotasjon !== undefined &&
+		(typeof rotasjon !== 'number' || ![0, 90, 180, 270].includes(rotasjon))
+	) {
+		error(400, 'rotasjon må være 0, 90, 180 eller 270');
+	}
 
 	let imagePath: string;
 	try {
@@ -58,10 +67,19 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			file,
 			{ rating, flag, tags: tags as string[] }
 		);
+		if (rotasjon !== undefined) {
+			settRotasjon(
+				Number(params.ar),
+				String(params.navn),
+				subfolder,
+				file,
+				rotasjon as number
+			);
+		}
 		// Rating/flagg endrer statistikk-fordelingen (leses fra sidecarer).
 		statistikkUgyldig(5_000);
 	} catch (e) {
 		error(400, (e as Error).message);
 	}
-	return json({ ok: true, file, subfolder, rating, flag, tags });
+	return json({ ok: true, file, subfolder, rating, flag, tags, rotasjon: rotasjon ?? null });
 };

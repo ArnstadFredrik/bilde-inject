@@ -629,6 +629,29 @@ export function planleggProsjektMetaSynk(ar: number | string, navn: string, fors
  * bevisst ingen redigeringsfunksjoner), men overlever reload og restart.
  * Returnerer ny rotasjon i grader.
  */
+/** Setter visningsrotasjonen direkte (0/90/180/270) — maskin-API
+ * (fuji-transfer sender rotasjon med meta). Gir usann nyhet hvis lik. */
+export function settRotasjon(
+	ar: number,
+	navn: string,
+	subfolder: string,
+	fil: string,
+	rotasjon: number
+): number {
+	initDb();
+	if (![0, 90, 180, 270].includes(rotasjon)) {
+		throw new Error('rotasjon må være 0, 90, 180 eller 270');
+	}
+	const key = nokkel(ar, navn);
+	dbInstans()
+		.prepare('SELECT rotasjon FROM bilde WHERE prosjekt = ? AND subfolder = ? AND fil = ?')
+		.get(key, subfolder, fil) as { rotasjon: number } | undefined;
+	dbInstans()
+		.prepare('UPDATE bilde SET rotasjon = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?')
+		.run(rotasjon, key, subfolder, fil);
+	return rotasjon;
+}
+
 export function roterBilde(
 	ar: number,
 	navn: string,
