@@ -102,6 +102,21 @@
 		gap: 0.375rem;
 	}
 
+	/* Rating i panelet: nøyaktig 5 stjerner i normal størrelse — RatingItem
+	   skal ikke strekke seg over panelbredden (fuvi-gap uten begrensning ga
+	   "enorme" stjerner i storvisningen). */
+	.stor-panel :global([data-slot='rating']) {
+		display: inline-flex;
+		gap: 0.15rem;
+		width: fit-content;
+	}
+
+	.stor-panel :global([data-slot='rating'] [data-slot='rating-item'] svg) {
+		width: 1.25rem;
+		height: 1.25rem;
+		flex: none;
+	}
+
 	.stor-panel :global(.felt-leder) {
 		font-weight: 600;
 	}

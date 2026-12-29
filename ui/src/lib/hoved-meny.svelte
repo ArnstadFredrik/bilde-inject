@@ -77,6 +77,10 @@
 
 	.hoyre {
 		margin-inline-start: auto;
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		min-width: 0;
 	}
 
 	.meny :global([data-slot='navigation-menu-list']) {

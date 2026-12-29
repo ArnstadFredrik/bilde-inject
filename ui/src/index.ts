@@ -17,6 +17,7 @@ export { default as Toast } from './lib/toast.svelte';
 export { default as ToastStabel } from './lib/toast-stabel.svelte';
 export { default as JobbMeny, type JobbMenyRad } from './lib/jobb-meny.svelte';
 export { default as StorVisningSkall } from './lib/storvisning-skall.svelte';
+export { default as Dropzone } from './lib/dropzone.svelte';
 export { default as BildeGrid } from './lib/bilde-grid.svelte';
 export { default as BildeKort } from './lib/bilde-kort.svelte';
 export { default as Breadcrumbs, type Brotebit } from './lib/breadcrumbs.svelte';

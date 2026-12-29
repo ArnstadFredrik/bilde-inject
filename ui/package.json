@@ -1,6 +1,6 @@
 {
 	"name": "@arnstadfredrik/bilde-ui",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "Felles presentasjonskomponenter for bilde-inject og fuji-transfer",
 	"type": "module",
 	"license": "MIT",
