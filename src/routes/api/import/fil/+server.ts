@@ -22,6 +22,9 @@ import { debugLog, feilLog } from '#lib/server/library/log';
  *  - prosjekt (påkrevd) — prosjektnavn
  *  - aar (valgfri) — overstyr år (ellers EXIF-dato, fallback nå)
  *  - fil (påkrevd) — RAF/JPEG/…
+ *  - hash (valgfri) — klient-SHA256 (64 hex)
+ *  - meta (valgfri) — JSON {rating, flag, tags} fra klientens sidecar;
+ *    ellers skrives en tom sidecar (rating 0)
  *
  * JSON-svar: { ok, aar, prosjekt, lagretSom, mappe, preview }
  */
@@ -44,6 +47,41 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	const fil = form.get('fil');
 	if (!(fil instanceof File) || fil.size === 0) error(400, 'Ingen fil i opplastingen');
+
+	// Sidecarer er ALDRI bilder — en klient som pusher .xmp/.rrdata som fil
+	// har en feil i pending-listen; avvis tydelig (tidligere 500 på inject).
+	if (/\.(xmp|rrdata)$/i.test(fil.name)) {
+		error(400, 'Sidecar-filer (.xmp/.rrdata) skal ikke lastes opp som bilder');
+	}
+
+	// Valgfri klient-meta (fra sidecaren): {rating, flag, tags} — skrives inn
+	// i sidecaren ved import i stedet for tom sidecar. Ugyldig JSON = 400
+	// (ikke 500). rating −1…5, flag bool, tags strengliste.
+	const metaRaa = String(form.get('meta') ?? '').trim();
+	let klientMeta: { rating: number; flag: boolean; tags: string[] } | undefined;
+	if (metaRaa) {
+		try {
+			const m = JSON.parse(metaRaa) as {
+				rating?: unknown;
+				flag?: unknown;
+				tags?: unknown;
+			};
+			const rating = Number(m.rating ?? 0);
+			if (!Number.isInteger(rating) || rating < -1 || rating > 5) {
+				error(400, 'Ugyldig meta: rating må være −1 eller 0–5');
+			}
+			if (m.tags !== undefined && !Array.isArray(m.tags)) {
+				error(400, 'Ugyldig meta: tags må være en liste');
+			}
+			klientMeta = {
+				rating,
+				flag: m.flag === true,
+				tags: Array.isArray(m.tags) ? m.tags.map(String) : []
+			};
+		} catch {
+			error(400, 'Ugyldig meta: må være gyldig JSON');
+		}
+	}
 
 	// Valgfri klient-beregnet SHA-256 (hex): pre-upload-sjekk og/eller
 	// hopping over serverens egen hash-beregning. Valideres UTENFOR try:
@@ -94,7 +132,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		let preview: { ok: boolean; aarsak?: string } = { ok: true };
 		try {
-			await writeSidecar(imagePath, { rating: 0, tags: [] });
+			await writeSidecar(imagePath, klientMeta ?? { rating: 0, tags: [] });
 		} catch (e) {
 			feilLog(`api/import/fil: xmp feilet for ${stored.original}`, e);
 		}

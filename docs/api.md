@@ -89,9 +89,10 @@ Multipart-felter:
 | Felt       | Påkrevd | Beskrivelse                                             |
 | :--------- | :------ | :------------------------------------------------------ |
 | `prosjekt` | ja      | Prosjektnavn (saniteres; tomt/`..` avvises)             |
-| `fil`      | ja      | Selve bildefilen (RAF/JPEG/PNG/HEIC/…)                 |
+| `fil`      | ja      | Selve bildefilen (RAF/JPEG/PNG/HEIC/…) — `.xmp`/`.rrdata` avvises med 400 (sidecarer skal aldri lastes opp som bilder) |
 | `aar`      | nei     | Årstall som overstyrer EXIF-dato (f.eks. `2026`)        |
 | `hash`     | nei     | Klient-beregnet SHA-256 (hex) — hopper server-hashing   |
+| `meta`     | nei     | JSON `{"rating": -1..5, "flag": bool, "tags": ["…"]}` fra klientens sidecar — skrives inn i sidecaren ved import; ellers tom sidecar (rating 0) |
 
 ```sh
 curl -X POST http://localhost:3000/api/import/fil \

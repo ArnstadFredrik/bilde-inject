@@ -17,6 +17,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (!navn) error(400, 'Filnavn mangler');
 
 	const fil = form.get('fil');
+	// Sidecarer skal aldri stages som bilder (fikk 500 på inject tidligere)
+	if (fil instanceof File && /\.(xmp|rrdata)$/i.test(fil.name)) {
+		error(400, 'Sidecar-filer (.xmp/.rrdata) skal ikke stages som bilder');
+	}
 	if (!(fil instanceof File) || fil.size === 0) error(400, 'Ingen fil i opplastingen');
 
 	// Valgfri klient-beregnet SHA-256 (hex). Valideres UTENFOR try: error()
