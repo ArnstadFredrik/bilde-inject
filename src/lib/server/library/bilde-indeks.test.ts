@@ -23,7 +23,8 @@ import {
 	planleggProsjektMetaSynk,
 	prosjektFingeravtrykk,
 	leggIXmpKo,
-	tvingFullIndeksering
+	tvingFullIndeksering,
+	finnBildeMedHash
 } from './bilde-indeks';
 import { utforNå } from './jobbko';
 import { readRrdata, skrivRrdata } from './rrdata';
@@ -391,5 +392,36 @@ describe('bilde-indeks', () => {
 		await expect(stat(`${annetSti}.rrdata`)).rejects.toThrow();
 
 		dbInstans().prepare('DELETE FROM bilde WHERE prosjekt = ?').run('2026/Annetprosjekt');
+	});
+});
+
+describe('finnBildeMedHash og meta_endret_ms', () => {
+	it('finner bilde via hash; eldre endringer avvises, nyere vinner', async () => {
+		const ar = 2026;
+		const navn = 'Hash-prosjekt';
+		const prosjektDir = path.join(rot, String(ar), navn);
+		await mkdir(path.join(prosjektDir, 'raw'), { recursive: true });
+		await writeFile(path.join(prosjektDir, 'raw', 'DSCF0001.RAF'), 'x'.repeat(1024));
+		await indekserProsjekt(rot, ar, navn);
+		// Sett en hash manuelt (som importen gjør)
+		dbInstans().prepare('UPDATE bilde SET hash = ? WHERE fil = ?').run('a'.repeat(64), 'DSCF0001.RAF');
+
+		// 1) hash-oppdagelse
+		const funnet = finnBildeMedHash(ar, navn, 'a'.repeat(64));
+		expect(funnet).toEqual({ subfolder: 'raw', fil: 'DSCF0001.RAF' });
+		expect(finnBildeMedHash(ar, navn, 'b'.repeat(64))).toBeNull();
+
+		// 2) meta_endret_ms: eldre endring avvises, nyere vinner
+		const t1 = oppdaterBildeMeta(ar, navn, 'raw', 'DSCF0001.RAF', { rating: 3, flag: false, tags: [] });
+		const t2 = oppdaterBildeMeta(ar, navn, 'raw', 'DSCF0001.RAF', { rating: 2, flag: false, tags: [] }, t1.endretMs - 5000);
+		expect(t2.endretMs).toBe(t1.endretMs);
+		const bilde1 = hentIndekserteBilder(ar, navn).find((r) => r.file === 'DSCF0001.RAF');
+		expect(bilde1?.rating).toBe(3);
+
+		const t3 = oppdaterBildeMeta(ar, navn, 'raw', 'DSCF0001.RAF', { rating: 5, flag: true, tags: ['x'] }, t1.endretMs + 5000);
+		expect(t3.endretMs).toBe(t1.endretMs + 5000);
+		const bilde2 = hentIndekserteBilder(ar, navn).find((r) => r.file === 'DSCF0001.RAF');
+		expect(bilde2?.rating).toBe(5);
+		expect(bilde2?.flag).toBe(true);
 	});
 });
