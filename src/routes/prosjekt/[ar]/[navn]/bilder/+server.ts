@@ -50,6 +50,7 @@ export const GET: RequestHandler = async ({ params }) => {
 							flag: b.flag,
 							tags: b.tags,
 							rotasjon: b.rotasjon,
+							meta_endret_ms: b.meta_endret_ms,
 							duplikatAv: duplikater.get(`${b.subfolder}/${b.file}`) ?? null
 						})
 					)

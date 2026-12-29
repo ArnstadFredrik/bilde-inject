@@ -51,6 +51,13 @@ export function dbInstans(): DatabaseSync {
 		} catch {
 			// Kolonnen finnes fra før.
 		}
+		// … og før meta_endret_ms (siste-vinner-konflikten mot klienter:
+		// når meta sist ble endret gjennom appen / maskin-API).
+		try {
+			db.exec('ALTER TABLE bilde ADD COLUMN meta_endret_ms INTEGER NOT NULL DEFAULT 0');
+		} catch {
+			// Kolonnen finnes fra før.
+		}
 		db.exec(`CREATE TABLE IF NOT EXISTS indeks (
 			prosjekt TEXT PRIMARY KEY,
 			fingeravtrykk TEXT NOT NULL,

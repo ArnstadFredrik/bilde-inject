@@ -41,6 +41,8 @@ export interface IndeksRad extends LibraryImage {
 	mtime_ms: number;
 	/** Visningsrotasjon i grader (0/90/180/270, med klokken). */
 	rotasjon: number;
+	/** Når meta sist ble endret gjennom appen / maskin-API (siste-vinner). */
+	meta_endret_ms: number;
 }
 
 // ---------------------------------------------------------------- lesing
@@ -48,7 +50,7 @@ export interface IndeksRad extends LibraryImage {
 export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 	const rader = dbInstans()
 		.prepare(
-			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon
+			`SELECT subfolder, fil, raw, mtime_ms, preview, rating, flag, tags, rotasjon, meta_endret_ms
 			 FROM bilde WHERE prosjekt = ?
 			 ORDER BY raw DESC, subfolder ASC, fil COLLATE NOCASE ASC`
 		)
@@ -62,6 +64,7 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 		flag: number;
 		tags: string;
 		rotasjon: number;
+		meta_endret_ms: number;
 	}>;
 	return rader.map((rad) => ({
 		file: rad.fil,
@@ -72,7 +75,8 @@ export function hentIndekserteBilder(ar: number, navn: string): IndeksRad[] {
 		flag: rad.flag === 1,
 		tags: JSON.parse(rad.tags) as string[],
 		rotasjon: rad.rotasjon,
-		mtime_ms: rad.mtime_ms
+		mtime_ms: rad.mtime_ms,
+		meta_endret_ms: rad.meta_endret_ms
 	}));
 }
 
@@ -471,16 +475,29 @@ export function oppdaterBildeMeta(
 	navn: string,
 	subfolder: string,
 	fil: string,
-	meta: { rating: number; flag: boolean; tags: string[] }
-): void {
+	meta: { rating: number; flag: boolean; tags: string[] },
+	endretMs?: number
+): { endretMs: number } {
 	const key = nokkel(ar, navn);
+	// Siste-vinner: en NYERE klient-endring vinner; en ELDRE (maskin-POST
+	// fra fuji-transfer med gammel sidecar-mtime) endrer ingenting.
+	const naa = Date.now();
+	const endret = endretMs ?? naa;
+	const eksisterende = dbInstans()
+		.prepare('SELECT meta_endret_ms FROM bilde WHERE prosjekt = ? AND subfolder = ? AND fil = ?')
+		.get(key, subfolder, fil) as { meta_endret_ms: number } | undefined;
+	const eksisterendeTid = eksisterende?.meta_endret_ms ?? 0;
+	if (endretMs !== undefined && endretMs < eksisterendeTid) {
+		return { endretMs: eksisterendeTid }; // eldre endring avvises
+	}
 	dbInstans()
 		.prepare(
-			'UPDATE bilde SET rating = ?, flag = ?, tags = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?'
+			'UPDATE bilde SET rating = ?, flag = ?, tags = ?, meta_endret_ms = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?'
 		)
-		.run(meta.rating, meta.flag ? 1 : 0, JSON.stringify(meta.tags), key, subfolder, fil);
+		.run(meta.rating, meta.flag ? 1 : 0, JSON.stringify(meta.tags), endret, key, subfolder, fil);
 	leggIXmpKo(ar, navn, subfolder, fil, meta);
 	planlegg('xmp-skriv', 2_000);
+	return { endretMs: endret };
 }
 
 /** Tømmer ventende XMP-skriv ved oppstart (f.eks. etter en krasjet prosess). */

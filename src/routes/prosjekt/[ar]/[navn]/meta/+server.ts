@@ -12,6 +12,8 @@ interface MetaBody {
 	tags?: unknown;
 	flag?: unknown;
 	rotasjon?: unknown;
+	/** Klientens endringstid (epoch ms) — siste-vinner-konflikten. */
+	endretTid?: unknown;
 }
 
 /** Oppdaterer rating, flagg og tags for ett bilde via sidecaren (xmp.ts). */
@@ -39,6 +41,13 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		error(400, 'Tags må være en liste av tekster');
 	}
 	const flag = body.flag === true;
+	// Valgfri endringstid fra klienten (siste-vinner): eldre endring
+	// avvises med serverens gjeldende meta, så en maskin som ikke har
+    // hentet ferske endringer ikke overskriver en nyere web-app-endring.
+	const endretTid = body.endretTid;
+	if (endretTid !== undefined && (typeof endretTid !== 'number' || endretTid < 0)) {
+		error(400, 'endretTid må være et ikke-negativt tall (epoch ms)');
+	}
 	// Valgfri visningsrotasjon (fuji-transfer sender sin sesjonsrotasjon)
 	const rotasjon = body.rotasjon;
 	if (
@@ -60,13 +69,18 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	try {
 		// Skriv gjennom db: UI-et ser endringen øyeblikkelig, XMP-sidecaren
 		// på disk tømmes de-Bouncet i bakgrunnen (xmp_ko → xmp-skriv-jobben).
-		oppdaterBildeMeta(
+		const resultat = oppdaterBildeMeta(
 			Number(params.ar),
 			String(params.navn),
 			subfolder,
 			file,
-			{ rating, flag, tags: tags as string[] }
+			{ rating, flag, tags: tags as string[] },
+			endretTid as number | undefined
 		);
+		if (resultat.endretMs > (endretTid ?? Number.MAX_SAFE_INTEGER)) {
+			// Serveren har en NYERE endring — klienten får den i stedet.
+			return json({ ok: false, overskrevet: true, endretMs: resultat.endretMs });
+		}
 		if (rotasjon !== undefined) {
 			settRotasjon(
 				Number(params.ar),
