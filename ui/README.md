@@ -1,50 +1,55 @@
 # @arnstadfredrik/bilde-ui
 
-Felles presentasjonslag for **bilde-inject** (web-app) og **fuji-transfer**
-(Mac/Tauri) — målet er at begge appene ser helt like ut.
+Felles presentasjonslag for **[bilde-inject](https://github.com/ArnstadFredrik/bilde-inject)**
+(selvhostet web-app) og **[fuji-transfer](https://github.com/ArnstadFredrik/fuji-transfer)**
+(macOS/Tauri) — målet er at begge appene ser helt like ut.
 
 **Prinsipp:** komponentene tar props og kaller callbacks. App-eid tilstand
 (butikker, API-kall, ruter) holdes UTENFOR pakken — det er det som gjør at
 samme UI kan tjene en SvelteKit-webapp og en Tauri-fanedesktop-app.
 
-Konvensjonene (hvordan komponentene bygges og stiles) står i
-bilde-inject/AGENTS.md; layout-/stil-fremgangsmåten i Hermes-skillen sin
-`references/layout-stil.md`.
+## Installasjon
+
+```sh
+npm install @arnstadfredrik/bilde-ui
+```
+
+Pakken publiseres til GitHub Packages ved hver `v*`-tag i
+bilde-inject-repoet. Importer basis-stilene ÉN gang per app, etter
+`@ui-sdk/core/web.css`:
+
+```ts
+import '@ui-sdk/core/web.css';
+import '@arnstadfredrik/bilde-ui/tema.css';
+```
 
 ## Innhold
 
 | Eksport | Hva |
 | :--- | :--- |
-| `tema.css` | **Felles basis-stiler**: tema-tokens (`--ui-radius`, font), `body`/`main`-rammeverket (46rem), `.stack`/`.row`, dropsonens `data-slot`-regler, touch-tilpasninger. Importeres ÉN gang per app, etter `@ui-sdk/core/web.css`. |
-| `ArSGruppe` | Års-gruppe med åpne/lukk-snippet |
+| `tema.css` | **Felles basis-stiler**: tema-tokens (`--ui-radius`, font), `body`/`main`-rammeverket, `.stack`/`.row`, touch-tilpasninger. Importeres ÉN gang per app, etter `@ui-sdk/core/web.css` |
+| `BildeGrid`, `BildeKort` | Prosjektgalleri (4:3-kort, filnavn, status-merker, rotasjon) |
+| `StorVisningSkall` | Lysbildevisning med panel-område og rotasjon |
+| `BildeRating` | 0–5 stjerner + avvist (−1), skriver tilbake via callback |
 | `Filterbar` | Min-rating/stjerner/flagg/avvis-filter (haptikk inkludert) |
-| `StatusIkon`, `StatusListe`, `STATUS_TEKST` | Importstatus-rader (gul duplikat, grønn staget, …) |
-| `StatKort` | Lite statistikk-kort (label/value) |
-| `AarValg` | År-strukturvalg ved flerårs-import |
+| `InnstillingerSkall` | Fanebasert innstillingsside (sider + aktiv + innhold) |
+| `Drawer`, `Dropzone`, `FremdriftRad` | Importflyten: sideboks, dra-og-slipp, per-fil fremdrift |
+| `JobbMeny` | Dropdown over aktive jobber (header) |
+| `Toast`, `ToastStabel` | Prosess-varsler |
 | `HovedMeny` | Generisk toppmeny: punkter + `erAktiv` + valgfri `onVelg`/`href` + `hoyre`-snippet |
+| `Kort`, `Merke`, `Tomt` | Generiske byggeklosser |
+| `Breadcrumbs` | Sti-sporing (`Brotebit`) |
+| `StatusIkon`, `StatusListe`, `STATUS_TEKST` | Importstatus-rader |
+| `StatKort`, `ArSGruppe`, `AarValg` | Statistikk-kort, års-gruppe, år-valg |
 | `haptikk` | Avhengighetsfri vibrasjons-stub |
-| `FilStatus`, `FilFremdrift`, `AarModus` | Delte typer for importflyten |
-
-## Veikart (runde 3+)
-
-1. **Import-drawer** (størst igjen): bilde-injects versjon har
-   cockpit-modus (navn/eksisterende prosjekt/samtidighet/ETA), fuji sin er
-   enklere med Tauri-dropp. Slå sammen til ÉN drawer med valgfrie deler
-   (cockpitt-snippet), lik skall-styling og felles status-visning.
-2. **Galleri + storvisning**: preview-grid (`auto-fill/minmax`-reglene) og
-   lysbildevisning. Krever at prosjekt-visning splittes i presentasjon
-   (pakken) og dataflyt (appen).
-3. **Toast/merke-system**: generisk prosess-toast med rute-relevans er
-   app-koblet i dag; kan generiseres med en `relevans`-callback.
-4. Evt. felles tomroms/typo-hjelpere hvis appene viser seg å trenge mer
-   enn `tema.css` gir.
 
 ## Versjonering
 
 - Bump `ui/package.json` + tag en `v*`-release i bilde-inject-repoet →
-  release.yml publiserer til GitHub Packages (automatisk).
-- fuji-transfer holder avhengigheten `^<major.minor>` og oppdaterer lock
-  (krever NPM_TOKEN, se fuji-transfer/AGENTS.md).
+  `release.yml` publiserer til GitHub Packages (automatisk).
 - **Verifiser publiseringen med `+ @arnstadfredrik/bilde-ui@<versjon>` i
-  byggeloggen** — grønn jobb er ikke bevis (private-flagg og ENEEDAUTH
-  ga stille/grønne feil i v0.7.1–v0.7.3).
+  byggeloggen** — grønn jobb er ikke bevis.
+
+## Lisens
+
+MIT — se [LICENSE](../LICENSE) i bilde-inject-repoet.
