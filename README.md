@@ -55,8 +55,6 @@ Miljøvariabler:
 | `PORT`          | Port serveren lytter på                     | `3000`     |
 | `SETTINGS_DB`   | Sti til SQLite-database for innstillinger   | minne      |
 
-Se også [IDEA.md](IDEA.md), [GOAL.md](GOAL.md) og [PLAN.md](PLAN.md).
-
 ## Maskin-API
 
 Klienter uten UI (f.eks. fuji-transfer på Mac) laster opp bilder direkte —

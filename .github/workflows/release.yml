@@ -44,8 +44,8 @@ jobs:
 
   # Den felles ui-pakken (@arnstadfredrik/bilde-ui) publiseres til GitHub
   # Packages ved hver tag. GITHUB_TOKEN kan publisere pakker eid av dette
-  # repoet; fuji-transfer får lesetilgang via pakkeinnstillingene (eller
-  # Fredriks PAT med read:packages).
+  # repoet; fuji-transfer får lesetilgang via pakkeinnstillingene (eller en egen PAT
+  # med read:packages).
   ui-pakke:
     runs-on: ubuntu-latest
     permissions:

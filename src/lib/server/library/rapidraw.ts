@@ -236,7 +236,7 @@ export interface RedigerValg {
 }
 
 /**
- * Velger bildet prosjektet skal åpnes på. Fredriks arbeidsflyt: flagg før
+ * Velger bildet prosjektet skal åpnes på. Typisk arbeidsflyt: flagg før
  * stjerner — så førstevalget er det FØRSTE FLAGGEDE bildet (i
  * prosjektrekkefølge). Uten flagg: høyest ratede bilde, ellers første med
  * preview, ellers første bilde. Avviste (rating −1) velges aldri.
