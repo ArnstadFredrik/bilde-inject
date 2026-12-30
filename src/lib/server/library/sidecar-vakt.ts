@@ -115,12 +115,15 @@ async function trekkInn(rad: SidecarRad, bildeSti: string): Promise<boolean> {
 	};
 	dbInstans()
 		.prepare(
-			'UPDATE bilde SET rating = ?, flag = ?, tags = ?, sidecar_mtime_ms = ? WHERE prosjekt = ? AND subfolder = ? AND fil = ?'
+			`UPDATE bilde SET rating = ?, flag = ?, tags = ?, sidecar_mtime_ms = ?,
+			 meta_endret_ms = MAX(COALESCE(meta_endret_ms, 0), ?)
+			 WHERE prosjekt = ? AND subfolder = ? AND fil = ?`
 		)
 		.run(
 			ny.rating,
 			ny.flag ? 1 : 0,
 			JSON.stringify(ny.tags),
+			Math.max(xmpM ?? 0, rrM ?? 0),
 			Math.max(xmpM ?? 0, rrM ?? 0),
 			rad.prosjekt,
 			rad.subfolder,

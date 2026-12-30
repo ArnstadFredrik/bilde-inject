@@ -58,6 +58,12 @@ export function dbInstans(): DatabaseSync {
 		} catch {
 			// Kolonnen finnes fra før.
 		}
+		// Migreringsfase: bilder endret FR v0.9.6 har meta_endret_ms = 0,
+		// men sidecar-vakten har sidecar_mtime_ms (sidecar-filens mtime) —
+		// det er den beste kjente endringstiden. Idempotent og billig.
+		db.exec(
+			'UPDATE bilde SET meta_endret_ms = sidecar_mtime_ms WHERE meta_endret_ms = 0 AND sidecar_mtime_ms > 0'
+		);
 		db.exec(`CREATE TABLE IF NOT EXISTS indeks (
 			prosjekt TEXT PRIMARY KEY,
 			fingeravtrykk TEXT NOT NULL,
