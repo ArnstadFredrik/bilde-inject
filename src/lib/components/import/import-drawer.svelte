@@ -16,8 +16,8 @@
 	} from '#lib/client/opplastingsinnstillinger.svelte';
 	import { Button } from '@ui-sdk/svelte/button';
 	import { Input } from '@ui-sdk/svelte/input';
-		import { Drawer, FremdriftRad, StatusListe } from '@arnstadfredrik/bilde-ui';
-	import { AarValg } from '@arnstadfredrik/bilde-ui';
+		import { Drawer, FremdriftRad, StatusListe } from '@arnstad/bilde-ui';
+	import { AarValg } from '@arnstad/bilde-ui';
 	import {
 		avsluttImportJobb,
 		hentImportJobb,

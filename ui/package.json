@@ -1,5 +1,5 @@
 {
-  "name": "@arnstadfredrik/bilde-ui",
+  "name": "@arnstad/bilde-ui",
   "version": "0.8.2",
   "description": "Felles presentasjonskomponenter for bilde-inject og fuji-transfer",
   "type": "module",

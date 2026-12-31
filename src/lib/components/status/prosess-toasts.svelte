@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Toast, ToastStabel } from '@arnstadfredrik/bilde-ui';
+	import { Toast, ToastStabel } from '@arnstad/bilde-ui';
 	import { hentImportJobb } from '#lib/client/importjobb.svelte';
 	import {
 		fullforProsess,

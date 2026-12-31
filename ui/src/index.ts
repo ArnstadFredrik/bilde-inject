@@ -1,4 +1,4 @@
-// Felles presentasjonskomponenter — @arnstadfredrik/bilde-ui.
+// Felles presentasjonskomponenter — @arnstad/bilde-ui.
 // Eies av bilde-inject-repoet, konsumeres av bilde-inject og fuji-transfer.
 // Konvensjon: komponentene tar props og kaller callbacks — app-eid
 // tilstand (butikker, API-kall) holdes UTENFOR pakken.

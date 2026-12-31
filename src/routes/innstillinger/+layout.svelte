@@ -9,7 +9,7 @@
 		ListIcon,
 		WandSparklesIcon
 	} from '@lucide/svelte';
-	import { InnstillingerSkall, type Innstillingsside } from '@arnstadfredrik/bilde-ui';
+	import { InnstillingerSkall, type Innstillingsside } from '@arnstad/bilde-ui';
 	import { APP_VERSJON } from '#lib/versjon';
 	import type { Snippet } from 'svelte';
 

@@ -60,7 +60,7 @@ Miljøvariabler:
 Sammen med denne appen hrer:
 
 - **[fuji-transfer](https://github.com/ArnstadFredrik/fuji-transfer)** — macOS-desktop-app som importerer fra Fujifilm-kamera (WiFi/USB) og synkroniserer biblioteket og vurderingene mot denne serveren.
-- **[@arnstadfredrik/bilde-ui](https://github.com/ArnstadFredrik/bilde-inject/tree/main/ui#readme)** — den felles ui-pakken som begge appene bygger p (samme galleri, kort, menyer).
+- **[@arnstad/bilde-ui](https://github.com/ArnstadFredrik/bilde-inject/tree/main/ui#readme)** — den felles ui-pakken som begge appene bygger p (samme galleri, kort, menyer).
 
 ## Maskin-API
 

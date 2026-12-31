@@ -1,4 +1,4 @@
-# @arnstadfredrik/bilde-ui
+# @arnstad/bilde-ui
 
 Felles presentasjonslag for **[bilde-inject](https://github.com/ArnstadFredrik/bilde-inject)**
 (selvhostet web-app) og **[fuji-transfer](https://github.com/ArnstadFredrik/fuji-transfer)**
@@ -11,7 +11,7 @@ samme UI kan tjene en SvelteKit-webapp og en Tauri-fanedesktop-app.
 ## Installasjon
 
 ```sh
-npm install @arnstadfredrik/bilde-ui
+npm install @arnstad/bilde-ui
 ```
 
 Pakken publiseres til GitHub Packages ved hver `v*`-tag i
@@ -20,7 +20,7 @@ bilde-inject-repoet. Importer basis-stilene ÉN gang per app, etter
 
 ```ts
 import '@ui-sdk/core/web.css';
-import '@arnstadfredrik/bilde-ui/tema.css';
+import '@arnstad/bilde-ui/tema.css';
 ```
 
 ## Innhold
@@ -47,7 +47,7 @@ import '@arnstadfredrik/bilde-ui/tema.css';
 
 - Bump `ui/package.json` + tag en `v*`-release i bilde-inject-repoet →
   `release.yml` publiserer til GitHub Packages (automatisk).
-- **Verifiser publiseringen med `+ @arnstadfredrik/bilde-ui@<versjon>` i
+- **Verifiser publiseringen med `+ @arnstad/bilde-ui@<versjon>` i
   byggeloggen** — grønn jobb er ikke bevis.
 
 ## Lisens

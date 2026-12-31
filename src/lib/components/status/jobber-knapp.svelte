@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { JobbMeny, type JobbMenyRad } from '@arnstadfredrik/bilde-ui';
+	import { JobbMeny, type JobbMenyRad } from '@arnstad/bilde-ui';
 	import { hentProsesser, type Prosess } from '#lib/client/prosesser.svelte';
 
 	/**

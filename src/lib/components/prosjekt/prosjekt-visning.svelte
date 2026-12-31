@@ -14,7 +14,7 @@
 	import BeholdKnapp from '#lib/components/prosjekt/behold-knapp.svelte';
 	import TagEditor from '#lib/components/prosjekt/tag-editor.svelte';
 	import PreviewGenerering from '#lib/components/prosjekt/preview-generering.svelte';
-	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar, Merke, StorVisningSkall, Tomt } from '@arnstadfredrik/bilde-ui';
+	import { BildeGrid, BildeKort, BildeRating, Breadcrumbs, Filterbar as FilterBar, Merke, StorVisningSkall, Tomt } from '@arnstad/bilde-ui';
 	import ProsjektPanel from '#lib/components/prosjekt/prosjekt-panel.svelte';
 	import MetaSynkKnapp from '#lib/components/prosjekt/meta-synk-knapp.svelte';
 	import RedigerKnapp from '#lib/components/prosjekt/rediger-knapp.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Kort } from '@arnstadfredrik/bilde-ui';
+	import { Kort } from '@arnstad/bilde-ui';
 
 	/**
 	 * API-dokumentasjon for maskin-klienter (fuji-transfer m.fl.).

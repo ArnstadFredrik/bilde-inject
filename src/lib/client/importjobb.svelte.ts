@@ -1,15 +1,15 @@
 import { invalidateAll } from '$app/navigation';
-import type { AarModus, FilFremdrift, FilStatus } from '@arnstadfredrik/bilde-ui';
+import type { AarModus, FilFremdrift, FilStatus } from '@arnstad/bilde-ui';
 import { hentSamtidige } from './opplastingsinnstillinger.svelte';
 
 // FilStatus/FilFremdrift eies nå av den felles ui-pakken (samme type brukes
 // i fuji-transfer) — re-eksporteres her så appens eksisterende importer
 // fortsetter å virke.
-export type { FilStatus, FilFremdrift } from '@arnstadfredrik/bilde-ui';
+export type { FilStatus, FilFremdrift } from '@arnstad/bilde-ui';
 
 export type JobbFase = 'stager' | 'venter-aar' | 'fullforer' | 'ferdig';
 
-export type { AarModus } from '@arnstadfredrik/bilde-ui';
+export type { AarModus } from '@arnstad/bilde-ui';
 
 // FilFremdrift er også re-eksportert fra pakken (se over) — her brukes
 // typen importert fra pakken i resten av modulen.

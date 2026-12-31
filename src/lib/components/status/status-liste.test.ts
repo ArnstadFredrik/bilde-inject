@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import { StatusListe } from '@arnstadfredrik/bilde-ui';
+import { StatusListe } from '@arnstad/bilde-ui';
 
 describe('StatusListe', () => {
 	it('viser filnavn med status-tekst og detalj', () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import JobberKnapp from '#lib/components/status/jobber-knapp.svelte';
 	import { page } from '$app/state';
-	import { HovedMeny, type MenyPunkt } from '@arnstadfredrik/bilde-ui';
+	import { HovedMeny, type MenyPunkt } from '@arnstad/bilde-ui';
 	import { FolderOpenIcon, SettingsIcon, UploadIcon } from '@lucide/svelte';
 
 	const punkter: MenyPunkt[] = [

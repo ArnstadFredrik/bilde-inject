@@ -42,7 +42,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Den felles ui-pakken (@arnstadfredrik/bilde-ui) publiseres til GitHub
+  # Den felles ui-pakken (@arnstad/bilde-ui) publiseres til GitHub
   # Packages ved hver tag. GITHUB_TOKEN kan publisere pakker eid av dette
   # repoet; fuji-transfer får lesetilgang via pakkeinnstillingene (eller en egen PAT
   # med read:packages).
@@ -69,7 +69,7 @@ jobs:
       - name: Publiser (hopper over allerede publiserte versjoner)
         run: |
           VERSJON="${{ steps.versjon.outputs.versjon }}"
-          FINNES=$(npm view @arnstadfredrik/bilde-ui@"$VERSJON" version 2>/dev/null || true)
+          FINNES=$(npm view @arnstad/bilde-ui@"$VERSJON" version 2>/dev/null || true)
           if [ "$FINNES" = "$VERSJON" ]; then
             echo "ui $VERSJON er allerede publisert — hopper over (unngår E409)"
             exit 0

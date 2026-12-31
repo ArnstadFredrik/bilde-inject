@@ -7,7 +7,7 @@
 	import { prosjektSoek } from '#lib/client/prosjektsoek.svelte';
 	import { prefetchSidecarSjekk } from '#lib/client/sidecar-prefetch';
 	import { Input } from '@ui-sdk/svelte/input';
-	import { ArSGruppe as ArsGruppe, Tomt } from '@arnstadfredrik/bilde-ui';
+	import { ArSGruppe as ArsGruppe, Tomt } from '@arnstad/bilde-ui';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
