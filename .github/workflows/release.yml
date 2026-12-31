@@ -49,19 +49,19 @@ jobs:
   ui-pakke:
     runs-on: ubuntu-latest
     permissions:
+      # OIDC for npmjs Trusted Publishing — ingen token, ingen hemmelighet
+      id-token: write
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v4
+      # npm >= 11.5 kreves for OIDC-publish mot npmjs
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
-          # Skriver .npmrc med @arnstadfredrik→npm.pkg.github.com og
-          # NODE_AUTH_TOKEN — npm leser IKKE env-en alene (ENEEDAUTH).
-          registry-url: https://npm.pkg.github.com
-          scope: '@arnstadfredrik'
+          registry-url: https://registry.npmjs.org
+          scope: '@arnstad'
       - run: npm ci
       - run: npm run build:ui
       - id: versjon
@@ -74,6 +74,4 @@ jobs:
             echo "ui $VERSJON er allerede publisert — hopper over (unngår E409)"
             exit 0
           fi
-          npm publish -w ui --access restricted
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm publish -w ui --access public --provenance
