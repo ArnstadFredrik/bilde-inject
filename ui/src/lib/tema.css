@@ -15,6 +15,10 @@
 	/* ui-sdk-tema: avrundede hjørner og systemfont gir begge appene
 	   ett felles uttrykk for knapper, inputs, menyer og kort. */
 	--ui-radius: 0.5rem;
+	/* shadcn-konvensjon: destructive-handlinger (slett, forkast) fr solid
+	   r flate med hvit tekst — ikke bare rd kant. */
+	--ui-destructive: #dc2626;
+	--ui-destructive-hover: #b91c1c;
 	--ui-font-sans:
 		system-ui,
 		-apple-system,
