@@ -63,16 +63,15 @@
 				</button>
 			{/if}
 		{/each}
+		{#if versjon}
+			<p class="versjon">{versjon}</p>
+		{/if}
 	</nav>
 
 	<div class="innhold">
 		{@render children()}
 	</div>
 </div>
-
-{#if versjon}
-	<p class="versjon">v{versjon}</p>
-{/if}
 
 <style>
 	.innstillinger-rad {
