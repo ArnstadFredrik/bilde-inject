@@ -9,7 +9,8 @@
     "url": "https://github.com/ArnstadFredrik/bilde-inject"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com/"
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "svelte": "./dist/index.js",
   "exports": {
